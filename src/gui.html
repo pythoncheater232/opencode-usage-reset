@@ -396,6 +396,7 @@ li.bad .badge{color:var(--oxblood)}
         <p class="hint">Keep one session going forever: when the free limit hits, the exit rotates and the prompt is re-sent to the same session.</p>
         <div class="field">
           <label for="autoSession">Session</label>
+          <input id="autoSearch" class="in" type="search" placeholder="Search title or id…" autocomplete="off" spellcheck="false" aria-label="Search sessions">
           <div class="row">
             <select id="autoSession" class="in" aria-label="Session to continue"></select>
             <button id="autoRefresh" class="linkbtn" type="button">Refresh</button>
@@ -448,7 +449,7 @@ li.bad .badge{color:var(--oxblood)}
     verdictText: $('#verdictText'), pill: $('#backendPill'), pillText: $('#pillText'),
     stamps: $('#stampList'), stampEmpty: $('#stampEmpty'), stampCount: $('#stampCount'),
     stamp: $('#stamp'), stampLoc: $('#stampLoc'), stampIp: $('#stampIp'),
-    autoSession: $('#autoSession'), autoRefresh: $('#autoRefresh'), autoPrompt: $('#autoPrompt'),
+    autoSession: $('#autoSession'), autoSearch: $('#autoSearch'), autoRefresh: $('#autoRefresh'), autoPrompt: $('#autoPrompt'),
     autoInterval: $('#autoInterval'), autoStart: $('#autoStart'), autoStop: $('#autoStop'),
     autoStatus: $('#autoStatus'), autoBadge: $('#autoBadge'),
     log: $('#log'), wireState: $('#wireState'), toast: $('#toast')
@@ -559,6 +560,7 @@ li.bad .badge{color:var(--oxblood)}
     els.autoStart.disabled = locked || !els.autoSession.value;
     els.autoStop.disabled = !auto;
     els.autoSession.disabled = auto;
+    els.autoSearch.disabled = auto;
     els.autoPrompt.disabled = auto;
     els.autoInterval.disabled = auto;
     els.autoRefresh.disabled = auto || sessionsLoading;
@@ -627,8 +629,31 @@ li.bad .badge{color:var(--oxblood)}
     toast._t = setTimeout(() => els.toast.classList.remove('show'), 2600);
   }
 
-  // auto-switch sessions
+  // auto-switch sessions (newest first, filterable)
   let sessionsLoading = false;
+  let allSessions = [];
+  function renderSessions(){
+    const q = (els.autoSearch.value || '').trim().toLowerCase();
+    const list = allSessions.slice().sort((a, b) => Number(b.updated || 0) - Number(a.updated || 0));
+    const shown = q ? list.filter(s => s && ((s.title || '') + ' ' + (s.id || '')).toLowerCase().includes(q)) : list;
+    const prev = els.autoSession.value;
+    els.autoSession.textContent = '';
+    for (const s of shown){
+      if (!s.id) continue;
+      const o = document.createElement('option');
+      o.value = s.id;
+      o.textContent = ((s.title || '').trim() || s.id) + ' — ' + s.id;
+      els.autoSession.appendChild(o);
+    }
+    if (!els.autoSession.options.length){
+      const o = document.createElement('option');
+      o.value = '';
+      o.textContent = q ? 'No sessions match' : 'No sessions found';
+      els.autoSession.appendChild(o);
+    }
+    if (prev && Array.from(els.autoSession.options).some(o => o.value === prev)) els.autoSession.value = prev;
+    if (S) els.autoStart.disabled = !!(S.busy || S.auto_running) || !els.autoSession.value;
+  }
   async function loadSessions(){
     if (sessionsLoading) return;
     sessionsLoading = true;
@@ -637,29 +662,13 @@ li.bad .badge{color:var(--oxblood)}
       const r = await fetch('/api/sessions');
       const j = await r.json().catch(() => ({}));
       if (!r.ok || j.error) throw new Error(j.error || ('failed (' + r.status + ')'));
-      const list = Array.isArray(j) ? j : [];
-      const prev = els.autoSession.value;
-      els.autoSession.textContent = '';
-      for (const s of list){
-        if (!s || !s.id) continue;
-        const o = document.createElement('option');
-        o.value = s.id;
-        o.textContent = ((s.title || '').trim() || s.id) + ' — ' + s.id;
-        els.autoSession.appendChild(o);
-      }
-      if (!els.autoSession.options.length){
-        const o = document.createElement('option');
-        o.value = '';
-        o.textContent = 'No sessions found';
-        els.autoSession.appendChild(o);
-      }
-      if (prev && Array.from(els.autoSession.options).some(o => o.value === prev)) els.autoSession.value = prev;
+      allSessions = Array.isArray(j) ? j : [];
+      renderSessions();
     } catch (e){
       toast('sessions: ' + e.message);
     } finally {
       sessionsLoading = false;
       els.autoRefresh.disabled = !!(S && S.auto_running);
-      if (S) els.autoStart.disabled = !!(S.busy || S.auto_running) || !els.autoSession.value;
     }
   }
 
@@ -700,6 +709,7 @@ li.bad .badge{color:var(--oxblood)}
   els.authRs.addEventListener('click', () => post('/api/auth/restore'));
 
   els.autoRefresh.addEventListener('click', loadSessions);
+  els.autoSearch.addEventListener('input', renderSessions);
   els.autoStart.addEventListener('click', () => {
     const session = els.autoSession.value;
     if (!session){ toast('pick a session first'); return; }

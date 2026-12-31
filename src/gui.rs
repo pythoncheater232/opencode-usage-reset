@@ -597,12 +597,16 @@ fn trunc(s: &str, max: usize) -> String {
 
 /// `opencode session list` as JSON. Returns the raw array (trimmed to the
 /// brackets) so the page can render titles and ids without a JSON crate.
+/// opencode scopes the list to the project of the cwd, so run it in $HOME —
+/// that is where the user's working sessions live, not in whatever directory
+/// the GUI happened to start in.
 fn sessions_json() -> Result<String, String> {
-    let out = shell::run(
+    let out = shell::run_with(
         "opencode",
         &["session", "list", "--format", "json", "-n", "50"],
         Duration::from_secs(20),
         &[],
+        Some(&config::home()),
     );
     if !out.ok {
         return Err(format!("opencode session list failed: {}", trunc(&out.tail(3), 200)));
@@ -678,6 +682,7 @@ fn run_stream(
     args: &[String],
     env: &[(String, String)],
     timeout: Duration,
+    cwd: Option<&std::path::Path>,
 ) -> (bool, String) {
     use std::io::BufRead;
     use std::process::{Command, Stdio};
@@ -690,6 +695,9 @@ fn run_stream(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    if let Some(d) = cwd {
+        cmd.current_dir(d);
+    }
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => return (false, format!("spawn error: {e}")),
@@ -810,7 +818,10 @@ fn action_auto(session: String, prompt: String, interval_secs: u64) {
             prompt.clone(),
         ];
         let env = oc::env_for(&cfg);
-        let (ok, text) = run_stream("opencode", &args, &env, Duration::from_secs(300));
+        // run in $HOME so --session resolves in the same project the session
+        // list came from
+        let (ok, text) =
+            run_stream("opencode", &args, &env, Duration::from_secs(300), Some(&config::home()));
 
         if AUTO_STOP.load(Ordering::Relaxed) {
             break;

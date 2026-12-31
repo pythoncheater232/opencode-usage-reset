@@ -37,8 +37,25 @@ pub fn run(
     timeout: Duration,
     env_extra: &[(String, String)],
 ) -> Out {
+    run_with(program, args, timeout, env_extra, None)
+}
+
+/// Like `run`, but with an explicit working directory (opencode scopes
+/// `session list` / `--session` to the project of the cwd).
+pub fn run_with(
+    program: &str,
+    args: &[&str],
+    timeout: Duration,
+    env_extra: &[(String, String)],
+    cwd: Option<&std::path::Path>,
+) -> Out {
     let mut cmd = Command::new(program);
-    cmd.args(args).envs(env_pairs(env_extra)).stdin(Stdio::null());
+    cmd.args(args)
+        .envs(env_pairs(env_extra))
+        .stdin(Stdio::null());
+    if let Some(d) = cwd {
+        cmd.current_dir(d);
+    }
     let mut child = match cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn() {
         Ok(c) => c,
         Err(e) => {
