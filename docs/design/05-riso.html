@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ocinf · riso press</title>
+<style>
+:root{
+  --paper:#efede5;
+  --card:#f8f6ef;
+  --ink:#141414;
+  --orange:#ff4d1f;
+  --blue:#1f3cff;
+  --mono:"InputMono Nerd Font","JetBrainsMono Nerd Font","DejaVu Sans Mono",monospace;
+  --disp:"Inter Display","Inter",sans-serif;
+  --serif:"C059","Century Schoolbook L","DejaVu Serif",serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  color:var(--ink);font-family:"Inter",sans-serif;font-size:14px;line-height:1.45;
+  background:
+    radial-gradient(70% 50% at 8% 4%, rgba(31,60,255,.08), transparent 62%),
+    radial-gradient(55% 45% at 96% 96%, rgba(255,77,31,.10), transparent 62%),
+    var(--paper);
+  min-height:100vh;display:flex;flex-direction:column;position:relative;overflow-x:hidden;
+}
+body::after{
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:50;opacity:.6;mix-blend-mode:multiply;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2'/><feColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .07 0'/></filter><rect width='200' height='200' filter='url(%23n)'/></svg>");
+}
+.wrap{flex:1;display:flex;flex-direction:column;padding:22px 38px 0;max-width:1460px;width:100%;margin:0 auto}
+
+/* masthead */
+.mast{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:4px solid var(--ink);padding-bottom:10px}
+.mast h1{
+  margin:0;font-family:var(--disp);font-weight:900;font-size:clamp(72px,8vw,118px);line-height:.82;
+  letter-spacing:-.045em;color:var(--blue);text-shadow:5px 5px 0 var(--orange);
+}
+.mast .right{display:flex;flex-direction:column;align-items:flex-end;gap:12px;padding-bottom:6px}
+.badge{
+  display:inline-block;background:var(--orange);color:var(--ink);border:3px solid var(--ink);
+  font-family:var(--disp);font-weight:800;font-size:12.5px;letter-spacing:.14em;text-transform:uppercase;
+  padding:7px 16px 8px;transform:rotate(2.4deg);box-shadow:4px 4px 0 var(--ink);
+}
+.mast .sub{font-family:var(--serif);font-style:italic;font-size:17px;color:var(--ink)}
+
+/* main two cols */
+.grid{display:grid;grid-template-columns:1.02fr 1fr;gap:34px;padding:24px 0 20px;align-items:stretch;flex:1}
+
+/* exit panel */
+.exit{
+  position:relative;border:3px solid var(--ink);background:var(--card);
+  box-shadow:9px 9px 0 var(--blue);padding:18px 22px 18px;display:flex;flex-direction:column;min-width:0;
+}
+.exit .top{display:flex;justify-content:space-between;align-items:baseline;font-size:11px;font-weight:800;letter-spacing:.2em;text-transform:uppercase}
+.exit .top span{color:var(--blue)}
+.discwrap{flex:1;display:flex;align-items:center;justify-content:center;gap:26px;padding:8px 0}
+.disc{
+  position:relative;width:min(250px,24vw);aspect-ratio:1;border-radius:50%;flex:none;
+  background:var(--orange);border:3px solid var(--ink);box-shadow:7px 7px 0 var(--ink);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 12%;
+  overflow:hidden;
+}
+.disc::before{
+  content:"";position:absolute;inset:0;border-radius:50%;
+  background-image:radial-gradient(rgba(20,20,20,.42) 1.4px, transparent 1.6px);
+  background-size:7px 7px;
+  -webkit-mask:radial-gradient(circle at 32% 28%, transparent 0 34%, #000 78%);
+  mask:radial-gradient(circle at 32% 28%, transparent 0 34%, #000 78%);
+}
+.disc .lab{position:relative;font-size:9px;font-weight:800;letter-spacing:.26em;text-transform:uppercase;margin-bottom:5px}
+.disc .ip{position:relative;font-family:var(--disp);font-weight:900;font-size:clamp(17px,1.85vw,23px);line-height:1.16;letter-spacing:-.02em;word-break:break-all}
+.disc .geo{position:relative;margin-top:7px;font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+.side-meta{display:flex;flex-direction:column;gap:14px;min-width:0}
+.side-meta .cell b{display:block;font-family:var(--disp);font-weight:900;font-size:19px;letter-spacing:-.02em}
+.side-meta .cell span{font-family:var(--mono);font-size:10px;letter-spacing:.08em;color:#4a4a46}
+.side-meta .cell{padding-left:12px;border-left:3px solid var(--blue)}
+.side-meta .cell.o{border-left-color:var(--orange)}
+.pongline{
+  display:inline-block;align-self:flex-start;font-family:var(--disp);font-weight:900;font-size:15px;letter-spacing:.01em;
+  background:linear-gradient(transparent 52%, var(--orange) 52%, var(--orange) 94%, transparent 94%);
+  padding:0 2px;
+}
+.exit .footrow{display:flex;justify-content:space-between;align-items:center;border-top:3px solid var(--ink);padding-top:11px;margin-top:6px;font-family:var(--mono);font-size:10px;letter-spacing:.06em}
+
+/* fix panel */
+.fix{
+  border:3px solid var(--ink);background:var(--card);box-shadow:9px 9px 0 var(--orange);
+  padding:20px 24px 20px;display:flex;flex-direction:column;min-width:0;
+}
+.fix h2{margin:0;font-family:var(--disp);font-weight:900;font-size:30px;letter-spacing:-.03em;line-height:1}
+.fix .lead{margin:5px 0 13px;font-family:var(--serif);font-style:italic;font-size:14.5px}
+.pick{
+  display:flex;justify-content:space-between;align-items:center;gap:14px;
+  border:3px solid var(--ink);background:#fff;padding:11px 14px;margin-bottom:14px;
+  font-family:var(--disp);font-weight:800;font-size:22px;letter-spacing:-.02em;
+}
+.pick small{font-family:var(--mono);font-size:10px;font-weight:500;color:#555;letter-spacing:.04em;margin-left:10px}
+.cta{
+  display:flex;justify-content:space-between;align-items:center;width:100%;
+  font-family:var(--disp);font-weight:900;font-size:clamp(21px,2.1vw,28px);letter-spacing:.005em;text-transform:uppercase;
+  color:#fff;background:var(--blue);border:3px solid var(--ink);padding:16px 20px 17px;cursor:pointer;
+  box-shadow:5px 5px 0 var(--orange);transform:rotate(-0.6deg);transition:transform .12s, box-shadow .12s;
+}
+.cta:hover{transform:rotate(-0.6deg) translate(-2px,-2px);box-shadow:8px 8px 0 var(--orange)}
+.cta small{font-family:var(--mono);font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:none}
+.links{display:flex;gap:22px;margin:15px 0 14px}
+.links button{font:inherit;font-weight:800;font-size:12px;letter-spacing:.04em;text-transform:uppercase;background:none;border:0;border-bottom:3px solid var(--blue);padding:0 0 2px;cursor:pointer}
+.links button:hover{color:var(--blue)}
+.result{
+  margin-top:auto;border:3px solid var(--ink);background:#fff;padding:12px 14px 13px;position:relative;
+  display:grid;grid-template-columns:auto 1fr;column-gap:12px;align-items:center;
+}
+.stamp{
+  font-family:var(--disp);font-weight:900;font-size:15px;letter-spacing:.02em;text-transform:uppercase;
+  background:var(--orange);color:var(--ink);border:3px solid var(--ink);padding:6px 11px 7px;
+  transform:rotate(-4deg);box-shadow:3px 3px 0 var(--ink);
+}
+.result .rt{font-family:var(--disp);font-weight:800;font-size:17.5px;letter-spacing:-.015em;line-height:1.2}
+.result .ri{grid-column:2;font-family:var(--mono);font-size:10.5px;color:#3c3c38;word-break:break-all;margin-top:3px}
+.result .rn{grid-column:2;font-size:12px;color:#3c3c38}
+
+/* modes */
+.modes{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;padding-bottom:18px}
+.mode{
+  text-align:left;font:inherit;cursor:pointer;border:3px solid var(--ink);background:var(--card);
+  padding:11px 14px 12px;box-shadow:4px 4px 0 var(--ink);
+  transition:transform .12s;
+}
+.mode:hover{transform:translate(-1px,-1px)}
+.mode b{display:flex;align-items:center;gap:8px;font-family:var(--disp);font-weight:900;font-size:19px;letter-spacing:-.02em;text-transform:uppercase}
+.mode b i{font-style:normal;font-size:12px;width:18px;height:18px;border:2.5px solid var(--ink);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.mode span{display:block;margin-top:3px;font-size:11.5px;line-height:1.4;color:#3c3c38}
+.mode.on{background:var(--orange);transform:rotate(-1.2deg);box-shadow:5px 5px 0 var(--blue)}
+.mode.on b i{background:var(--ink);color:var(--orange)}
+.mode.on span{color:var(--ink)}
+
+/* ticker */
+.ticker{border-top:4px solid var(--ink);padding:10px 0 12px;display:flex;justify-content:space-between;gap:26px;
+  font-family:var(--mono);font-size:10.5px;line-height:1.65;flex:none}
+.ticker .col{display:flex;flex-direction:column}
+.ticker .t{background:var(--ink);color:var(--paper);padding:0 6px;margin-right:8px;font-weight:700}
+.ticker .muted{color:#5b5b55}
+
+@media (max-width:1000px){
+  .grid{grid-template-columns:1fr}
+  .modes{grid-template-columns:1fr 1fr}
+  .discwrap{flex-direction:column}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="mast">
+    <h1>ocinf</h1>
+    <div class="right">
+      <span class="badge">exit switch for opencode</span>
+      <span class="sub">fix the session, keep the history.</span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <section class="exit">
+      <div class="top"><span>Current exit</span><span>Warp / US</span></div>
+      <div class="discwrap">
+        <div class="disc"> 
+          <span class="lab">exit ip</span>
+          <span class="ip">2a09:bac1:76a0:<br>c18::4e8:d0</span>
+          <span class="geo">united states</span>
+        </div>
+        <div class="side-meta">
+          <div class="cell o"><b>pong</b><span>free quota answers on this exit</span></div>
+          <div class="cell"><b>30</b><span>messages kept in the fixed session</span></div>
+          <div class="cell o"><b>1</b><span>rotation since the last fix</span></div>
+          <span class="pongline">click fix. that is the whole step.</span>
+        </div>
+      </div>
+      <div class="footrow">
+        <span>proxy 127.0.0.1:40000</span>
+        <span>model deepseek-v4.1-flash-free</span>
+      </div>
+    </section>
+
+    <section class="fix">
+      <h2>Fix a session</h2>
+      <p class="lead">Rotates the exit, then gives the session a new key. Nothing is copied.</p>
+      <div class="pick"><span>rust-learner: lifetimes<small>30 msgs</small></span><span>▼</span></div>
+      <button class="cta">Fix this session <small>exit + new key</small></button>
+      <div class="links">
+        <button>Fresh exit IP</button>
+        <button>Probe</button>
+      </div>
+      <div class="result">
+        <span class="stamp">Done!</span>
+        <div class="rt">rust-learner: lifetimes is unlocked</div>
+        <div class="ri">new id ses_d3286e670ffe5DS4yjZfm1GHPr</div>
+        <div class="rn">30 messages kept, fork link cleared. Reopen opencode and pick the same title.</div>
+      </div>
+    </section>
+  </div>
+
+  <section class="modes">
+    <button class="mode on"><b><i>✓</i>Warp</b><span>Cloudflare's free VPN. One rotation usually lands a clean exit. Keep this on.</span></button>
+    <button class="mode"><b><i></i>Tor</b><span>Free volunteer network. Slow, exits often flagged. Fallback only.</span></button>
+    <button class="mode"><b><i></i>Proxy</b><span>A random free public proxy. Unreliable. Last resort.</span></button>
+    <button class="mode"><b><i></i>Direct</b><span>Your own connection. Cannot rotate — testing only.</span></button>
+  </section>
+
+  <footer class="ticker">
+    <div class="col">
+      <span><span class="t">12:04:11</span><b>exit rotated</b> → 2a09:bac1:76a0:c18::4e8:d0 · US</span>
+      <span><span class="t">12:04:07</span>session rekeyed → ses_d3286e67… · 30 messages kept</span>
+    </div>
+    <div class="col">
+      <span><span class="t">12:04:09</span><b>probe: pong</b> — free quota answers</span>
+      <span class="muted"><span class="t">12:04:05</span>fix: rotating exit (attempt 1 of 5)</span>
+    </div>
+    <div class="col">
+      <span><b>ocinf 0.1.0</b> · port of randomguy's opencode-infinite</span>
+      <span class="muted">dashboard binds 127.0.0.1 only</span>
+    </div>
+  </footer>
+</div>
+
+<script>
+document.querySelectorAll('.mode').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.mode').forEach(x => { x.classList.remove('on'); x.querySelector('i').textContent = ''; });
+  b.classList.add('on'); b.querySelector('i').textContent = '✓';
+}));
+</script>
+</body>
+</html>

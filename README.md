@@ -1,5 +1,7 @@
 # ocinf — how to run it
 
+![ocinf dashboard — amber terminal GUI](docs/screenshot.png)
+
 A small Linux tool that resets your opencode free-tier usage.
 
 opencode gives a free daily quota per network identity (roughly: per IP). When
@@ -264,6 +266,18 @@ No dependencies — plain standard-library Rust.
    streams state and log lines over SSE, and opens it in a Chromium
    `--app` window. Exit country comes from `ifconfig.co/json` because
    Cloudflare's trace reports `T1` for every Tor exit.
+
+## 10. Design
+
+The dashboard uses an amber CRT terminal look (“phosphor”): scanlines, a
+vignette, a glowing exit IP as the hero, and bracketed `[ fix this session ]`
+controls. The screenshot at the top of this README is the concept mockup
+that the shipped GUI follows.
+
+Five directions were explored before picking it — open
+[`docs/design/index.html`](docs/design/index.html) to browse all of them
+(phosphor, swiss signal, blueprint, liquid chrome, riso press); each card
+links to its standalone HTML mockup and screenshot.
 
 ## Notes
 

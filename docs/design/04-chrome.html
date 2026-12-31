@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ocinf · liquid chrome</title>
+<style>
+:root{
+  --bg:#07070e;
+  --ink:#f2f3ff;
+  --dim:#8c90a8;
+  --faint:#555a72;
+  --glass:linear-gradient(168deg, rgba(255,255,255,.085), rgba(255,255,255,.018) 45%, rgba(255,255,255,.03));
+  --edge:rgba(255,255,255,.12);
+  --mono:"JetBrainsMono Nerd Font","DejaVu Sans Mono",monospace;
+  --disp:"Inter Display","Inter",sans-serif;
+  --sans:"Inter",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.5;
+  background:
+    radial-gradient(60% 55% at 12% 12%, rgba(126,88,255,.26), transparent 62%),
+    radial-gradient(50% 50% at 92% 82%, rgba(0,214,255,.20), transparent 60%),
+    radial-gradient(40% 42% at 88% 10%, rgba(255,120,240,.13), transparent 62%),
+    radial-gradient(45% 45% at 10% 92%, rgba(160,255,150,.10), transparent 60%),
+    var(--bg);
+  min-height:100vh;display:flex;flex-direction:column;position:relative;overflow-x:hidden;
+}
+body::after{
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:60;opacity:.55;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .06 0'/></filter><rect width='180' height='180' filter='url(%23n)'/></svg>");
+}
+
+.chrome-text{
+  background:linear-gradient(180deg,#ffffff 0%,#d7dbee 26%,#5e6279 46%,#11121c 50%,#eef0ff 54%,#a8acc4 76%,#ffffff 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 3px 8px rgba(0,0,0,.55));
+}
+
+/* header */
+header{display:flex;justify-content:space-between;align-items:center;padding:26px 46px 0;flex:none}
+.brand{display:flex;align-items:baseline;gap:12px}
+.brand b{font-family:var(--disp);font-weight:900;font-size:29px;letter-spacing:-.02em;line-height:1}
+.brand span{font-size:10.5px;letter-spacing:.22em;text-transform:uppercase;color:var(--dim)}
+.hpills{display:flex;gap:10px}
+.hp{
+  display:flex;align-items:center;gap:8px;padding:8px 16px;border-radius:999px;
+  border:1px solid var(--edge);background:rgba(255,255,255,.045);
+  font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--ink);
+  backdrop-filter:blur(8px);
+}
+.hp i{width:7px;height:7px;border-radius:50%;background:#8dffb8;box-shadow:0 0 12px rgba(141,255,184,.9)}
+.hp.dim{color:var(--dim);font-weight:600}
+
+/* stage */
+main{flex:1;display:grid;grid-template-columns:1fr 580px;align-items:center;gap:40px;padding:10px 46px 18px;min-height:0}
+
+.left{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;min-width:0}
+.dial{position:relative;width:min(460px,38vw);aspect-ratio:1;flex:none}
+.ring{
+  position:absolute;inset:0;border-radius:50%;
+  background:conic-gradient(from 200deg,
+    #5e6278 0deg,#f5f6ff 34deg,#8a8ea6 72deg,#3f4256 104deg,#e6e9fb 142deg,
+    #585c73 180deg,#ffffff 208deg,#a9adc4 244deg,#4a4d62 284deg,#dfe2f4 324deg,#6d7188 350deg,#5e6278 360deg);
+  -webkit-mask:radial-gradient(circle, transparent 62%, #000 63%, #000 100%);
+  mask:radial-gradient(circle, transparent 62%, #000 63%, #000 100%);
+  animation:spin 40s linear infinite;
+  filter:drop-shadow(0 24px 50px rgba(0,0,0,.6));
+}
+.sweep{
+  position:absolute;inset:0;border-radius:50%;pointer-events:none;
+  background:conic-gradient(from 0deg, transparent 0 62%, rgba(255,255,255,.95) 76%, rgba(200,240,255,.55) 81%, transparent 90%);
+  -webkit-mask:radial-gradient(circle, transparent 63%, #000 64%, #000 99%, transparent 100%);
+  mask:radial-gradient(circle, transparent 63%, #000 64%, #000 99%, transparent 100%);
+  animation:spin 6.5s linear infinite;
+}
+.holo-ring{
+  position:absolute;inset:2.5%;border-radius:50%;pointer-events:none;
+  background:conic-gradient(from 40deg, transparent 0 10%, #7de8ff 16%, #ff8df5 23%, transparent 28% 48%, #b6ff8a 55%, #7de8ff 61%, transparent 66% 86%, #ff8df5 93%, transparent 98%);
+  -webkit-mask:radial-gradient(circle, transparent 77%, #000 78%, #000 80%, transparent 81%);
+  mask:radial-gradient(circle, transparent 77%, #000 78%, #000 80%, transparent 81%);
+  opacity:.85;filter:blur(.4px) saturate(1.25);
+  animation:spin 26s linear infinite reverse;
+}
+.tickring{
+  position:absolute;inset:9%;border-radius:50%;pointer-events:none;
+  background:repeating-conic-gradient(rgba(255,255,255,.5) 0deg .55deg, transparent .55deg 4deg);
+  -webkit-mask:radial-gradient(circle, transparent 87%, #000 88%, #000 91%, transparent 92%);
+  mask:radial-gradient(circle, transparent 87%, #000 88%, #000 91%, transparent 92%);
+}
+.disc{
+  position:absolute;inset:12%;border-radius:50%;
+  background:
+    radial-gradient(circle at 50% 22%, rgba(255,255,255,.13), transparent 42%),
+    radial-gradient(circle at 50% 50%, #171828 0%, #0a0a14 62%, #05050b 100%);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.16), inset 0 -18px 40px rgba(0,0,0,.75), 0 0 60px rgba(0,0,0,.5);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 16%;
+}
+.disc .dk{font-size:9.5px;letter-spacing:.32em;text-transform:uppercase;color:var(--dim);margin-bottom:8px}
+.dip{
+  font-family:var(--disp);font-weight:800;font-size:clamp(19px,2.05vw,27px);line-height:1.16;letter-spacing:-.012em;
+  background:linear-gradient(180deg,#ffffff 0%,#d9dcf0 30%,#8b90a8 50%,#f4f5ff 62%,#b3b7cc 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 2px 5px rgba(0,0,0,.6));
+  word-break:break-all;
+}
+.dgeo{margin-top:10px;font-size:10px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;color:var(--dim)}
+.dgeo b{color:var(--ink);font-weight:800}
+.dpong{
+  margin-top:13px;display:flex;align-items:center;gap:7px;padding:6px 13px;border-radius:999px;
+  font-size:10px;font-weight:700;letter-spacing:.13em;text-transform:uppercase;color:#c8ffe2;
+  border:1px solid rgba(141,255,184,.34);background:rgba(60,190,120,.12);
+}
+.dpong i{width:6px;height:6px;border-radius:50%;background:#8dffb8;box-shadow:0 0 9px #8dffb8}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.under{display:flex;gap:26px;align-items:center;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.under b{color:var(--ink);font-weight:700}
+
+/* right column */
+.right{display:flex;flex-direction:column;gap:16px;min-width:0}
+.card{
+  border:1px solid var(--edge);border-radius:28px;background:var(--glass);
+  box-shadow:0 34px 80px -34px rgba(0,0,0,.85), inset 0 1px 0 rgba(255,255,255,.16);
+  padding:22px 24px 22px;
+}
+.card .lab{font-size:10px;font-weight:700;letter-spacing:.26em;text-transform:uppercase;color:var(--dim);margin-bottom:12px;display:flex;justify-content:space-between}
+.card .lab span{color:var(--faint);letter-spacing:.12em}
+
+.selrow{
+  display:flex;justify-content:space-between;align-items:center;gap:12px;
+  border:1px solid var(--edge);border-radius:16px;padding:13px 16px;
+  background:rgba(5,5,12,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.05);
+  font-size:15px;font-weight:600;letter-spacing:-.005em;
+}
+.selrow small{font-family:var(--mono);font-size:10.5px;color:var(--dim);font-weight:500;margin-left:10px}
+.selrow .cv{color:var(--dim)}
+
+.cta-row{display:flex;gap:12px;margin-top:14px}
+.cta{
+  flex:1;font-family:var(--disp);font-weight:900;font-size:18px;letter-spacing:.005em;
+  color:#0a0a12;border:0;border-radius:999px;padding:15px 24px 16px;cursor:pointer;
+  background:linear-gradient(180deg,#ffffff 0%,#cdd1e4 36%,#8f94ac 50%,#e4e7f8 62%,#fbfbff 100%);
+  box-shadow:inset 0 1.5px 0 rgba(255,255,255,.95), inset 0 -2px 0 rgba(30,30,50,.35), 0 16px 36px -12px rgba(0,0,0,.7);
+  transition:filter .15s, transform .15s;
+}
+.cta:hover{filter:brightness(1.08);transform:translateY(-1px)}
+.ghost{
+  font:inherit;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--ink);
+  border-radius:999px;padding:0 20px;cursor:pointer;border:1px solid transparent;
+  background:linear-gradient(#101019,#101019) padding-box, conic-gradient(from 140deg,#7de8ff,#ff8df5,#b6ff8a,#fff59b,#7de8ff) border-box;
+  box-shadow:0 12px 28px -14px rgba(0,0,0,.7);
+}
+.ghost:hover{filter:brightness(1.2)}
+
+.done{
+  margin-top:16px;display:grid;grid-template-columns:auto 1fr;column-gap:12px;row-gap:2px;align-items:baseline;
+  border-top:1px solid rgba(255,255,255,.08);padding-top:14px;
+}
+.done .badge{
+  grid-row:1 / span 3;align-self:start;font-size:9.5px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;
+  padding:6px 11px;border-radius:999px;color:#07130c;
+  background:linear-gradient(180deg,#d6ffe8,#8dffb8 45%,#46d488);
+  box-shadow:0 0 22px rgba(141,255,184,.35);
+}
+.done .dt{font-family:var(--disp);font-weight:700;font-size:15.5px;letter-spacing:-.01em}
+.done .di{font-family:var(--mono);font-size:10.5px;color:var(--dim);word-break:break-all}
+.done .dn{font-size:11.5px;color:var(--dim)}
+
+.modes{display:flex;flex-direction:column;gap:11px}
+.chips{display:flex;gap:8px}
+.chip{
+  flex:1;font:inherit;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;
+  padding:10px 6px 11px;border-radius:999px;cursor:pointer;color:var(--dim);
+  border:1px solid var(--edge);background:rgba(255,255,255,.035);
+  transition:color .15s,background .15s;
+}
+.chip:hover{color:var(--ink)}
+.chip.on{
+  color:#0a0a12;border-color:transparent;
+  background:linear-gradient(180deg,#ffffff 0%,#c8cce0 40%,#9398b0 52%,#e9ecfb 64%,#ffffff 100%);
+  box-shadow:inset 0 1px 0 #fff, 0 8px 22px -10px rgba(0,0,0,.7);
+}
+.mode-note{margin:0;font-size:12px;line-height:1.5;color:var(--dim)}
+.mode-note b{color:var(--ink);font-weight:700}
+
+.logcard{padding:15px 22px 16px}
+.logcard .line{font-family:var(--mono);font-size:10.5px;line-height:1.75;color:var(--dim);display:flex;gap:12px}
+.logcard .line .t{color:var(--faint);flex:none}
+.logcard .line b{color:var(--ink);font-weight:600}
+.logcard .line .g{color:#a9f7c9}
+
+footer{flex:none;display:flex;justify-content:space-between;padding:0 46px 18px;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--faint)}
+
+@media (max-width:1100px){
+  main{grid-template-columns:1fr;padding-top:24px}
+  .dial{width:min(420px,80vw)}
+  .left{order:0}.right{order:1}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none !important}}
+</style>
+</head>
+<body>
+  <header>
+    <div class="brand"><b class="chrome-text">ocinf</b><span>exit switch for opencode</span></div>
+    <div class="hpills">
+      <span class="hp"><i></i>Warp · online</span>
+      <span class="hp dim">v0.1.0</span>
+    </div>
+  </header>
+
+  <main>
+    <div class="left">
+      <div class="dial" role="img" aria-label="Exit dial: 2a09:bac1:76a0:c18::4e8:d0, United States, Warp, probe pong">
+        <div class="ring"></div>
+        <div class="holo-ring"></div>
+        <div class="tickring"></div>
+        <div class="sweep"></div>
+        <div class="disc">
+          <div class="dk">Current exit</div>
+          <div class="dip">2a09:bac1:76a0:<br>c18::4e8:d0</div>
+          <div class="dgeo"><b>US</b> &nbsp;/&nbsp; Warp</div>
+          <div class="dpong"><i></i>pong — free quota answers</div>
+        </div>
+      </div>
+      <div class="under">
+        <span>Exit <b>127.0.0.1:40000</b></span>
+        <span>Model <b>deepseek-v4.1-flash-free</b></span>
+      </div>
+    </div>
+
+    <div class="right">
+      <section class="card">
+        <div class="lab">Fix a session <span>exit + new key</span></div>
+        <div class="selrow"><span>rust-learner: lifetimes<small>30 messages</small></span><span class="cv">▾</span></div>
+        <div class="cta-row">
+          <button class="cta">Fix this session</button>
+          <button class="ghost">Fresh exit IP</button>
+        </div>
+        <div class="done">
+          <span class="badge">Done</span>
+          <span class="dt">rust-learner: lifetimes is unlocked</span>
+          <span class="di">new id ses_d3286e670ffe5DS4yjZfm1GHPr</span>
+          <span class="dn">30 messages kept, fork link cleared. Reopen opencode and pick the same title.</span>
+        </div>
+      </section>
+
+      <section class="card modes">
+        <div class="lab">Exit mode <span>pick one</span></div>
+        <div class="chips">
+          <button class="chip on">Warp</button>
+          <button class="chip">Tor</button>
+          <button class="chip">Proxy</button>
+          <button class="chip">Direct</button>
+        </div>
+        <p class="mode-note"><b>Warp:</b> Cloudflare's free VPN. One rotation usually lands a clean exit that still has free quota. Keep this one.</p>
+      </section>
+
+      <section class="card logcard">
+        <div class="logcard">
+          <div class="line"><span class="t">12:04:11</span><span><b>exit rotated</b> → 2a09:bac1:76a0:c18::4e8:d0 · US</span></div>
+          <div class="line"><span class="t">12:04:09</span><span class="g">probe: pong</span><span>free quota answers</span></div>
+          <div class="line"><span class="t">12:04:07</span><span>session rekeyed → ses_d3286e67… · 30 messages kept</span></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <span>ocinf 0.1.0 · port of randomguy's opencode-infinite</span>
+    <span>all traffic stays on 127.0.0.1</span>
+  </footer>
+
+<script>
+document.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.chip').forEach(x => x.classList.remove('on'));
+  b.classList.add('on');
+}));
+</script>
+</body>
+</html>

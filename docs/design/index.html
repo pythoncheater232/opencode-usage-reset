@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ocinf — design concepts</title>
+<style>
+  :root{--bg:#0b0702;--ink:#ffe4b8;--amber:#ffb454;--dim:#a66a2b;--line:rgba(255,180,84,.28)}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"JetBrainsMono Nerd Font","DejaVu Sans Mono",monospace;font-size:14px;line-height:1.55;
+    padding:34px 40px 48px}
+  h1{margin:0 0 4px;font-size:26px;letter-spacing:.04em;color:var(--amber)}
+  p.lead{margin:0 0 26px;color:var(--dim);max-width:70ch}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:22px;max-width:1520px}
+  a.card{display:block;text-decoration:none;color:inherit;border:1px solid var(--line);
+    background:rgba(255,170,70,.04);padding:10px;transition:border-color .15s,transform .15s}
+  a.card:hover{border-color:var(--amber);transform:translateY(-2px)}
+  .card img{display:block;width:100%;height:auto;border:1px solid rgba(255,180,84,.14)}
+  .card .cap{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:9px 2px 2px}
+  .card b{color:var(--amber);font-weight:700;letter-spacing:.04em}
+  .card span{color:var(--dim);font-size:12px}
+  .card small{display:block;color:var(--dim);font-size:11px;padding:0 2px}
+  footer{margin-top:28px;color:var(--dim);font-size:12px}
+  footer a{color:var(--amber)}
+</style>
+</head>
+<body>
+  <h1>ocinf — design concepts</h1>
+  <p class="lead">Five directions explored for the dashboard. Concept 01 (phosphor) was chosen and implemented in <code>src/gui.html</code>; the other four stay here as the design record.</p>
+  <div class="grid">
+    <a class="card" href="01-phosphor.html">
+      <img src="shots/01-phosphor.png" alt="01 phosphor: amber CRT terminal">
+      <div class="cap"><b>01 · phosphor</b><span>chosen</span></div>
+      <small>Amber CRT terminal: scanlines, vignette, glowing exit IP, [ bracketed ] controls.</small>
+    </a>
+    <a class="card" href="02-swiss.html">
+      <img src="shots/02-swiss.png" alt="02 swiss: International Typographic poster">
+      <div class="cap"><b>02 · swiss signal</b><span>poster</span></div>
+      <small>Swiss/International: giant IPv6 as the poster, signal red call to action, black log band.</small>
+    </a>
+    <a class="card" href="03-blueprint.html">
+      <img src="shots/03-blueprint.png" alt="03 blueprint: cyanotype engineering schematic">
+      <div class="cap"><b>03 · blueprint</b><span>schematic</span></div>
+      <small>Cyanotype schematic: the request path drawn as an engineering diagram with red-pencil markup.</small>
+    </a>
+    <a class="card" href="04-chrome.html">
+      <img src="shots/04-chrome.png" alt="04 liquid chrome: Y2K metallic dial">
+      <div class="cap"><b>04 · liquid chrome</b><span>Y2K</span></div>
+      <small>Y2K liquid chrome: spinning metal ring dial, embossed exit IP, glossy pill buttons.</small>
+    </a>
+    <a class="card" href="05-riso.html">
+      <img src="shots/05-riso.png" alt="05 riso press: two-ink zine">
+      <div class="cap"><b>05 · riso press</b><span>zine</span></div>
+      <small>Two-ink riso zine: fluoro orange + cobalt, halftone dots, hard offset shadows.</small>
+    </a>
+  </div>
+  <footer>Static mockups — colors and copy were adapted into the real GUI in <a href="../../src/gui.html">src/gui.html</a>.</footer>
+</body>
+</html>
