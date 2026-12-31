@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::config::{self, Config};
-use crate::shell::{run, sleep_ms};
+use crate::shell::{run, run_with, sleep_ms};
 use crate::{proxy, tor, warp};
 
 /// Proxy URL opencode should use, per mode (port of zv()).
@@ -154,6 +154,198 @@ pub fn ensure_bridge() {
         sleep_ms(100);
     }
     eprintln!("[ocinf] warning: bridge on port {} did not come up", tor::BRIDGE_PORT);
+}
+
+// --- session cloning --------------------------------------------------------
+
+/// Uniform base62 source from /dev/urandom. Bytes >= 248 are rejected (248 =
+/// 4*62) so `b % 62` stays unbiased; the rejected byte is consumed, never
+/// re-read.
+struct IdRng {
+    buf: [u8; 4096],
+    pos: usize,
+}
+
+impl IdRng {
+    fn new() -> Self {
+        let mut r = IdRng {
+            buf: [0u8; 4096],
+            pos: 4096,
+        };
+        r.refill();
+        r
+    }
+    fn refill(&mut self) {
+        use std::io::Read;
+        if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+            let _ = f.read_exact(&mut self.buf);
+        }
+        self.pos = 0;
+    }
+    fn byte(&mut self) -> u8 {
+        if self.pos >= self.buf.len() {
+            self.refill();
+        }
+        let b = self.buf[self.pos];
+        self.pos += 1;
+        b
+    }
+    /// `prefix` + 26 base62 chars, same shape as opencode ids.
+    fn token(&mut self, prefix: &str) -> String {
+        const ALPHA: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+        let mut s = String::with_capacity(prefix.len() + 26);
+        s.push_str(prefix);
+        let want = prefix.len() + 26;
+        while s.len() < want {
+            let b = self.byte();
+            if b >= 248 {
+                continue;
+            }
+            s.push(ALPHA[(b % 62) as usize] as char);
+        }
+        s
+    }
+}
+
+/// Collect unique quoted id tokens (`"prefix_suffix"`, lowercase prefix 2..=8,
+/// suffix 16..=40 alnum) from a session export. These are the ses_/msg_/call_
+/// ids that must change so the import does not collide with the original.
+fn id_tokens(s: &str) -> Vec<String> {
+    use std::collections::HashSet;
+    let b = s.as_bytes();
+    let mut out: Vec<String> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'"' {
+            let start = i + 1;
+            let mut j = start;
+            while j < b.len() && b[j].is_ascii_lowercase() {
+                j += 1;
+            }
+            let plen = j - start;
+            if (2..=8).contains(&plen) && j < b.len() && b[j] == b'_' {
+                let k0 = j + 1;
+                let mut k = k0;
+                while k < b.len() && b[k].is_ascii_alphanumeric() {
+                    k += 1;
+                }
+                let alen = k - k0;
+                if (16..=40).contains(&alen) && k < b.len() && b[k] == b'"' {
+                    let tok = &s[start..k];
+                    if seen.insert(tok.to_string()) {
+                        out.push(tok.to_string());
+                    }
+                    i = k + 1;
+                    continue;
+                }
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
+/// Replace every id token in an export with a fresh random id of the same
+/// prefix. Returns (rewritten JSON, new session id).
+fn rewrite_ids(json: &str) -> Result<(String, String), String> {
+    let toks = id_tokens(json);
+    if toks.is_empty() {
+        return Err("export contains no id tokens".into());
+    }
+    let mut rng = IdRng::new();
+    let mut map: Vec<(String, String)> = Vec::with_capacity(toks.len());
+    let mut new_ses = String::new();
+    for t in &toks {
+        let cut = t.find('_').map(|i| i + 1).unwrap_or(0);
+        let prefix = &t[..cut];
+        let fresh = rng.token(prefix);
+        if prefix == "ses_" && new_ses.is_empty() {
+            new_ses = fresh.clone();
+        }
+        map.push((t.clone(), fresh));
+    }
+    if new_ses.is_empty() {
+        return Err("export has no ses_ id".into());
+    }
+    // longest first so a short token can never clip a longer one
+    map.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+    let mut out = json.to_string();
+    for (old, new) in &map {
+        out = out.replace(old.as_str(), new.as_str());
+    }
+    Ok((out, new_ses))
+}
+
+/// Copy a session's full context 1:1 into a brand-new session: export it,
+/// mint fresh ids for every ses_/msg_/call_ token, import the copy. The source
+/// session is never modified or sent to a model. Returns the new session id.
+pub fn clone_session(src: &str) -> Result<String, String> {
+    let home = config::home();
+    let out = run_with(
+        "opencode",
+        &["session", "export", src],
+        Duration::from_secs(90),
+        &[],
+        Some(&home),
+    );
+    if !out.ok || out.stdout.trim().is_empty() {
+        return Err(format!(
+            "export failed: {}",
+            out.tail(2).replace('\n', " | ")
+        ));
+    }
+    for _attempt in 1..=3 {
+        let (rewritten, new_id) = rewrite_ids(&out.stdout)?;
+        let tmp = std::env::temp_dir().join(format!("ocinf-clone-{new_id}.json"));
+        if let Err(e) = std::fs::write(&tmp, &rewritten) {
+            return Err(format!("write temp failed: {e}"));
+        }
+        let path = tmp.to_string_lossy().to_string();
+        let imp = run_with(
+            "opencode",
+            &["session", "import", &path],
+            Duration::from_secs(90),
+            &[],
+            Some(&home),
+        );
+        let _ = std::fs::remove_file(&tmp);
+        let text = imp.text();
+        if imp.ok && text.contains("Imported session") {
+            return Ok(new_id);
+        }
+        if text.to_lowercase().contains("already exists") {
+            continue; // id collision: regenerate and retry
+        }
+        return Err(format!(
+            "import failed: {}",
+            out_tail(&text).replace('\n', " | ")
+        ));
+    }
+    Err("import collided three times".into())
+}
+
+fn out_tail(t: &str) -> String {
+    let lines: Vec<&str> = t.lines().filter(|l| !l.trim().is_empty()).collect();
+    let n = lines.len();
+    lines[n.saturating_sub(2)..].join(" ")
+}
+
+/// Best-effort `opencode session delete <id>`: cleans up a clone rejected by
+/// the free-limit gate (it holds no work, only the failed prompt).
+pub fn delete_session(id: &str) -> Result<(), String> {
+    let out = run_with(
+        "opencode",
+        &["session", "delete", id],
+        Duration::from_secs(30),
+        &[],
+        Some(&config::home()),
+    );
+    if out.ok {
+        Ok(())
+    } else {
+        Err(out_tail(&out.text()))
+    }
 }
 
 /// `ocinf run`: opencode through the proxy, optional auto-rotate+retry on limits.

@@ -48,8 +48,14 @@ struct Hub {
     // auto-switch state
     auto_running: bool,
     auto_session: String,
+    /// Session the next clone is made from: the user's pick, then the last
+    /// successful round's clone so context accumulates.
+    auto_chain: String,
     auto_rounds: u32,
     auto_rotations: u32,
+    auto_clones: u32,
+    /// Recent auto-switch round outcomes for the watch feed in the UI.
+    auto_feed: VecDeque<String>,
 }
 
 /// Set by POST /api/auto/stop; the auto-switch loop polls it between steps.
@@ -71,8 +77,11 @@ fn hub() -> &'static Mutex<Hub> {
             geo_ip: String::new(),
             auto_running: false,
             auto_session: String::new(),
+            auto_chain: String::new(),
             auto_rounds: 0,
             auto_rotations: 0,
+            auto_clones: 0,
+            auto_feed: VecDeque::new(),
         })
     })
 }
@@ -82,6 +91,16 @@ fn auto_set<R>(f: impl FnOnce(&mut Hub) -> R) -> R {
     let r = f(&mut h);
     h.version += 1;
     r
+}
+
+/// Append one line to the auto-switch watch feed (keeps the last 12).
+fn push_feed(line: String) {
+    let mut h = hub().lock().unwrap();
+    h.auto_feed.push_back(line);
+    while h.auto_feed.len() > 12 {
+        h.auto_feed.pop_front();
+    }
+    h.version += 1;
 }
 
 fn hms() -> String {
@@ -248,7 +267,22 @@ fn refresh_now() {
 
 fn state_json() -> String {
     let cfg = config::load();
-    let (busy, progress, ip, loc, city, stamps, version, auto_running, auto_session, auto_rounds, auto_rotations) = {
+    let (
+        busy,
+        progress,
+        ip,
+        loc,
+        city,
+        stamps,
+        version,
+        auto_running,
+        auto_session,
+        auto_chain,
+        auto_rounds,
+        auto_rotations,
+        auto_clones,
+        auto_feed,
+    ) = {
         let h = hub().lock().unwrap();
         (
             h.busy.clone(),
@@ -260,8 +294,11 @@ fn state_json() -> String {
             h.version,
             h.auto_running,
             h.auto_session.clone(),
+            h.auto_chain.clone(),
             h.auto_rounds,
             h.auto_rotations,
+            h.auto_clones,
+            h.auto_feed.clone(),
         )
     };
     let tor_run = tor::running();
@@ -296,11 +333,13 @@ fn state_json() -> String {
         })
         .collect();
     let backups_json: Vec<String> = backups.iter().map(|b| jstr(b)).collect();
+    let feed_json: Vec<String> = auto_feed.iter().map(|f| jstr(f)).collect();
     format!(
         "{{\"v\":{},\"mode\":{},\"country\":{},\"model\":{},\"proxy\":{},\"busy\":{},\"progress\":{},\
          \"verdict\":{},\"ip\":{},\"loc\":{},\"city\":{},\"tor_running\":{},\"bridge_up\":{},\
          \"warp_cli\":{},\"auth_present\":{},\"backups\":[{}],\"stamps\":[{}],\
-         \"auto_running\":{},\"auto_session\":{},\"auto_rounds\":{},\"auto_rotations\":{}}}",
+         \"auto_running\":{},\"auto_session\":{},\"auto_chain\":{},\"auto_rounds\":{},\
+         \"auto_rotations\":{},\"auto_clones\":{},\"auto_feed\":[{}]}}",
         version,
         jstr(&cfg.mode),
         jstr(&cfg.country),
@@ -326,8 +365,11 @@ fn state_json() -> String {
         stamps_json.join(","),
         auto_running,
         jstr(&auto_session),
+        jstr(&auto_chain),
         auto_rounds,
-        auto_rotations
+        auto_rotations,
+        auto_clones,
+        feed_json.join(",")
     )
 }
 // --- HTTP -------------------------------------------------------------------
@@ -649,8 +691,11 @@ fn start_auto(body: &str) -> Result<(), (u16, String)> {
         AUTO_STOP.store(false, Ordering::Relaxed);
         h.auto_running = true;
         h.auto_session = session.clone();
+        h.auto_chain = session.clone();
         h.auto_rounds = 0;
         h.auto_rotations = 0;
+        h.auto_clones = 0;
+        h.auto_feed.clear();
         h.version += 1;
     }
     emit(&format!(
@@ -785,6 +830,10 @@ fn auto_exit_info(cfg: &Config) -> (String, String) {
 }
 
 fn action_auto(session: String, prompt: String, interval_secs: u64) {
+    // The chain source: the session the user picked. After every successful
+    // round it becomes that round's clone, so the next round keeps growing
+    // the context instead of re-running the original.
+    let mut chain = session.clone();
     loop {
         if AUTO_STOP.load(Ordering::Relaxed) {
             break;
@@ -807,12 +856,43 @@ fn action_auto(session: String, prompt: String, interval_secs: u64) {
             let h = hub().lock().unwrap();
             h.auto_rounds + 1
         };
-        emit(&format!("auto: round {round} · sending prompt to {session}"));
+        emit(&format!(
+            "auto: round {round} · cloning {chain} into a fresh session"
+        ));
+
+        // 1) copy the chain source 1:1 into a brand-new session. The prompt
+        //    never touches the source; the clone carries its whole context.
+        let clone = match oc::clone_session(&chain) {
+            Ok(id) => {
+                auto_set(|h| {
+                    h.auto_clones += 1;
+                });
+                id
+            }
+            Err(e) => {
+                emit(&format!("auto: clone failed: {e}"));
+                push_feed(format!("round {round} · clone failed: {}", trunc(&e, 220)));
+                if sleep_stoppable(10_000) {
+                    break;
+                }
+                continue;
+            }
+        };
+        emit(&format!(
+            "auto: {chain} cloned into {clone} · sending prompt there"
+        ));
+        push_feed(format!("round {round} · cloned {chain} -> {clone}"));
+
+        if AUTO_STOP.load(Ordering::Relaxed) {
+            break;
+        }
+
+        // 2) run the prompt on the clone, $HOME-scoped, through the tunnel.
         let args: Vec<String> = vec![
             "run".into(),
             "--standalone".into(),
             "--session".into(),
-            session.clone(),
+            clone.clone(),
             "-m".into(),
             cfg.model.clone(),
             prompt.clone(),
@@ -835,6 +915,7 @@ fn action_auto(session: String, prompt: String, interval_secs: u64) {
                 ip_disp,
                 disp_loc(&loc)
             ));
+            let note;
             match oc::rotate_ip(&cfg) {
                 Ok(m) => {
                     emit(&m);
@@ -853,16 +934,23 @@ fn action_auto(session: String, prompt: String, interval_secs: u64) {
                     );
                     let ip2_disp = if ip2.is_empty() { "?" } else { &ip2 };
                     emit(&format!(
-                        "auto: new exit {} ({}) · retrying same session in 3s",
+                        "auto: new exit {} ({}) · fresh clone in 3s",
                         ip2_disp,
                         disp_loc(&loc2)
                     ));
+                    note = format!("limit on {clone} · exit {ip_disp} -> {ip2_disp}");
                 }
                 Err(e) => {
                     emit(&format!("auto: rotation failed: {e}"));
                     push_stamp("auto", false, &loc, &ip, "limit · rotate failed");
+                    note = format!("limit on {clone} · rotate failed");
                 }
             }
+            push_feed(format!("round {round} · {note}"));
+            // the clone got no quota on this exit and holds nothing but the
+            // rejected prompt; drop it so the session list does not grow with
+            // every rejected round. The chain source is untouched.
+            let _ = oc::delete_session(&clone);
             if sleep_stoppable(3000) {
                 break;
             }
@@ -877,7 +965,16 @@ fn action_auto(session: String, prompt: String, interval_secs: u64) {
             });
             push_stamp("auto", true, &loc, &ip, &format!("round {rounds}"));
             emit(&format!(
-                "auto: round {rounds} ok · next round in {interval_secs}s"
+                "auto: round {rounds} ok on {clone} · next round in {interval_secs}s"
+            ));
+            // the clone now carries the whole context plus this round's work;
+            // chain from it so the next round keeps growing
+            chain = clone.clone();
+            auto_set(|h| {
+                h.auto_chain = chain.clone();
+            });
+            push_feed(format!(
+                "round {rounds} · ok on {clone} · chained for next"
             ));
             if sleep_stoppable(interval_secs.saturating_mul(1000)) {
                 break;
@@ -885,10 +982,23 @@ fn action_auto(session: String, prompt: String, interval_secs: u64) {
             continue;
         }
 
+        let last = text
+            .lines()
+            .rev()
+            .take(3)
+            .collect::<Vec<_>>()
+            .join(" | ");
         emit(&format!(
             "auto: round {round} failed: {}",
-            trunc(&text.lines().rev().take(3).collect::<Vec<_>>().join(" | "), 240)
+            trunc(&last, 240)
         ));
+        push_feed(format!(
+            "round {round} · error on {clone}: {}",
+            trunc(&last, 160)
+        ));
+        // leave the clone in place: an error is not a clean reject and may
+        // hold partial work; the next round clones from the chain source and
+        // runs on a fresh id anyway.
         if sleep_stoppable(10_000) {
             break;
         }
@@ -896,6 +1006,7 @@ fn action_auto(session: String, prompt: String, interval_secs: u64) {
     auto_set(|h| {
         h.auto_running = false;
         h.auto_session.clear();
+        h.auto_chain.clear();
     });
     emit("auto-switch stopped");
 }

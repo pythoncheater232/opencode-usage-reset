@@ -198,6 +198,12 @@ select.in option{background:#07130d;color:var(--paper)}
 .auto-status{margin:0;font-family:var(--mono);font-size:11px;color:var(--muted);min-height:16px;letter-spacing:.01em}
 .auto-status.on{color:var(--lume)}
 .auto-card .sec-head h2{font-size:16px}
+.feed-head{display:flex;justify-content:space-between;align-items:center;margin-top:12px}
+.feed-head span:first-child{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.auto-feed{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:4px;max-height:150px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(201,162,75,.3) transparent}
+.auto-feed li{font-family:var(--mono);font-size:10.5px;line-height:1.5;color:rgba(240,231,210,.78);border-left:2px solid rgba(201,162,75,.35);padding:2px 0 2px 8px;word-break:break-all}
+.auto-feed li.ok{border-left-color:var(--lume)}
+.auto-feed li.bad{border-left-color:#c0392b}
 
 /* stamps */
 .stamps{padding:18px 20px 16px;display:flex;flex-direction:column;gap:10px}
@@ -393,7 +399,7 @@ li.bad .badge{color:var(--oxblood)}
 
       <section class="card controls auto-card" aria-label="Auto-switch">
         <div class="sec-head"><h2>Auto-switch</h2><span id="autoBadge" class="count">idle</span></div>
-        <p class="hint">Keep one session going forever: when the free limit hits, the exit rotates and the prompt is re-sent to the same session.</p>
+        <p class="hint">Each round copies the picked session 1:1 into a fresh session (new ids, same context) and sends the prompt there on a fresh exit. An ok round chains from its clone so work accumulates; a limit rotates the exit and retries with a fresh clone.</p>
         <div class="field">
           <label for="autoSession">Session</label>
           <input id="autoSearch" class="in" type="search" placeholder="Search title or id…" autocomplete="off" spellcheck="false" aria-label="Search sessions">
@@ -415,6 +421,9 @@ li.bad .badge{color:var(--oxblood)}
           <button id="autoStop" class="btn" type="button" disabled>Stop</button>
         </div>
         <p class="auto-status" id="autoStatus" role="status" aria-live="polite">Not running. Pick a session and start.</p>
+        <div class="feed-head"><span>watch</span><span id="autoClones" class="count">0 clones</span></div>
+        <ul id="autoFeed" class="auto-feed" role="log" aria-live="polite"></ul>
+        <p class="empty" id="autoFeedEmpty">Feed fills as rounds run: clones, exits, limits, ok rounds.</p>
       </section>
 
       <section class="card stamps" aria-label="Rotation history">
@@ -452,6 +461,7 @@ li.bad .badge{color:var(--oxblood)}
     autoSession: $('#autoSession'), autoSearch: $('#autoSearch'), autoRefresh: $('#autoRefresh'), autoPrompt: $('#autoPrompt'),
     autoInterval: $('#autoInterval'), autoStart: $('#autoStart'), autoStop: $('#autoStop'),
     autoStatus: $('#autoStatus'), autoBadge: $('#autoBadge'),
+    autoFeed: $('#autoFeed'), autoFeedEmpty: $('#autoFeedEmpty'), autoClones: $('#autoClones'),
     log: $('#log'), wireState: $('#wireState'), toast: $('#toast')
   };
 
@@ -567,11 +577,20 @@ li.bad .badge{color:var(--oxblood)}
     els.autoBadge.textContent = auto ? 'running' : 'idle';
     els.autoStatus.classList.toggle('on', auto);
     if (auto){
-      els.autoStatus.textContent = 'session ' + (st.auto_session || '—') + ' · round ' + st.auto_rounds +
-        ' · ' + st.auto_rotations + ' rotation' + (st.auto_rotations === 1 ? '' : 's');
+      els.autoStatus.textContent = 'chaining from ' + (st.auto_chain || st.auto_session || '—') +
+        ' · round ' + st.auto_rounds + ' · ' + (st.auto_clones || 0) +
+        (st.auto_clones === 1 ? ' clone' : ' clones') + ' · ' + st.auto_rotations +
+        ' rotation' + (st.auto_rotations === 1 ? '' : 's');
     } else {
       els.autoStatus.textContent = 'Not running. Pick a session and start.';
     }
+    const feed = st.auto_feed || [];
+    els.autoFeed.innerHTML = feed.map(l => {
+      const cls = /ok on|· ok/.test(l) ? 'ok' : (/limit|error|failed/.test(l) ? 'bad' : '');
+      return '<li class="' + cls + '">' + esc(l) + '</li>';
+    }).join('');
+    els.autoFeedEmpty.hidden = feed.length > 0;
+    els.autoClones.textContent = (st.auto_clones || 0) + (st.auto_clones === 1 ? ' clone' : ' clones');
 
     renderStamps(st);
   }

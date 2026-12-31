@@ -36,6 +36,7 @@ USAGE
   ocinf probe [--model M]   pong-test the free model through the current proxy
   ocinf run [--auto] [--] [opencode args...]   opencode through the proxy (--auto continues context on limit)
   ocinf exec [--auto] [--] [args...] interactive opencode (TUI); --auto rotates+continues on limit
+  ocinf clone <session>     copy a session's context into a fresh session (export, re-id, import)
   ocinf proxy auto|set URL|list    manage PROXY-mode proxies
   ocinf auth status|backup|restore             auth.json swap
   ocinf gui [--port N] [--no-open]   pretty dashboard: dial, reset button, live log
@@ -58,6 +59,7 @@ fn main() -> ExitCode {
         Some("probe") => cmd_probe(&argv[1..]),
         Some("run") => cmd_run(&argv[1..]),
         Some("exec") => cmd_exec(&argv[1..]),
+        Some("clone") => cmd_clone(&argv[1..]),
         Some("proxy") => cmd_proxy(&argv[1..]),
         Some("auth") => cmd_auth(&argv[1..]),
         Some("warp") => cmd_warp(&argv[1..]),
@@ -456,6 +458,26 @@ fn cmd_exec(args: &[String]) -> i32 {
                 eprintln!("[ocinf] probe failed: {t}");
                 return code;
             }
+        }
+    }
+}
+
+fn cmd_clone(args: &[String]) -> i32 {
+    let src = match args.iter().find(|a| !a.starts_with('-')) {
+        Some(s) => s.clone(),
+        None => {
+            eprintln!("usage: ocinf clone <session-id>");
+            return 2;
+        }
+    };
+    match oc::clone_session(&src) {
+        Ok(new_id) => {
+            println!("{new_id}");
+            0
+        }
+        Err(e) => {
+            eprintln!("clone failed: {e}");
+            1
         }
     }
 }

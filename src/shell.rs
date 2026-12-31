@@ -67,39 +67,37 @@ pub fn run_with(
             }
         }
     };
-    let start = Instant::now();
-    loop {
-        match child.try_wait() {
-            Ok(Some(st)) => {
-                let mut so = String::new();
-                let mut se = String::new();
-                if let Some(mut p) = child.stdout.take() {
-                    let _ = p.read_to_string(&mut so);
-                }
-                if let Some(mut p) = child.stderr.take() {
-                    let _ = p.read_to_string(&mut se);
-                }
-                return Out {
-                    ok: st.success(),
-                    code: st.code(),
-                    stdout: so,
-                    stderr: se,
-                };
+    // Drain both pipes on worker threads before waiting: a child that writes
+    // more than the pipe buffer (64K, e.g. `session export`) would otherwise
+    // block forever while we sit in try_wait.
+    let drain = |pipe: Option<Box<dyn std::io::Read + Send>>| {
+        std::thread::spawn(move || {
+            let mut s = String::new();
+            if let Some(mut p) = pipe {
+                let _ = p.read_to_string(&mut s);
             }
+            s
+        })
+    };
+    let out_t = drain(child.stdout.take().map(|p| Box::new(p) as Box<dyn std::io::Read + Send>));
+    let err_t = drain(child.stderr.take().map(|p| Box::new(p) as Box<dyn std::io::Read + Send>));
+    let start = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break Some(st),
             Ok(None) => {
                 if start.elapsed() > timeout {
                     let _ = child.kill();
                     let _ = child.wait();
-                    return Out {
-                        ok: false,
-                        code: None,
-                        stdout: String::new(),
-                        stderr: format!("timeout after {}s", timeout.as_secs()),
-                    };
+                    break None;
                 }
                 std::thread::sleep(Duration::from_millis(40));
             }
             Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = out_t.join();
+                let _ = err_t.join();
                 return Out {
                     ok: false,
                     code: None,
@@ -108,6 +106,22 @@ pub fn run_with(
                 };
             }
         }
+    };
+    let so = out_t.join().unwrap_or_default();
+    let se = err_t.join().unwrap_or_default();
+    match status {
+        Some(st) => Out {
+            ok: st.success(),
+            code: st.code(),
+            stdout: so,
+            stderr: se,
+        },
+        None => Out {
+            ok: false,
+            code: None,
+            stdout: so,
+            stderr: format!("timeout after {}s", timeout.as_secs()),
+        },
     }
 }
 
