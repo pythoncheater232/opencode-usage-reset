@@ -30,12 +30,15 @@ USAGE
       --model M             free model for probes (default opencode/deepseek-v4.1-flash-free)
   ocinf start [--bridges]   start tor (or verify WARP) for the current mode
   ocinf stop                stop tor we started
-  ocinf reset [--auth] [--retries N]   THE BUTTON: rotate IP until the free model answers
+  ocinf reset [--auth] [--retries N] [--session ID]   THE BUTTON: rotate IP until the free model answers
       --auth                also backup+delete ~/.local/share/opencode/auth.json
       --retries N           rotations to try before giving up (default 5)
+      --session ID          also rekey that session (new quota key, full history kept)
   ocinf probe [--model M]   pong-test the free model through the current proxy
-  ocinf run [--auto] [--] [opencode args...]   opencode through the proxy (--auto continues context on limit)
-  ocinf exec [--auto] [--] [args...] interactive opencode (TUI); --auto rotates+continues on limit
+  ocinf run [--auto] [--] [opencode args...]   opencode through the proxy (--auto rekeys+rotates on limit)
+  ocinf exec [--auto] [--] [args...] interactive opencode (TUI); --auto rekeys+rotates+continues on limit
+  ocinf rekey <session>     mint a new id for a session in the DB (fresh quota key, history kept)
+      --rollback <new-id>   undo a rekey (back to the old id and fork lineage)
   ocinf clone <session>     copy a session's context into a fresh session (export, re-id, import)
   ocinf proxy auto|set URL|list    manage PROXY-mode proxies
   ocinf auth status|backup|restore             auth.json swap
@@ -59,6 +62,7 @@ fn main() -> ExitCode {
         Some("probe") => cmd_probe(&argv[1..]),
         Some("run") => cmd_run(&argv[1..]),
         Some("exec") => cmd_exec(&argv[1..]),
+        Some("rekey") => cmd_rekey(&argv[1..]),
         Some("clone") => cmd_clone(&argv[1..]),
         Some("proxy") => cmd_proxy(&argv[1..]),
         Some("auth") => cmd_auth(&argv[1..]),
@@ -250,6 +254,11 @@ fn cmd_reset(args: &[String]) -> i32 {
         }
     }
     let do_auth = args.iter().any(|a| a == "--auth");
+    let rekey_target = args
+        .iter()
+        .position(|a| a == "--session")
+        .and_then(|i| args.get(i + 1))
+        .cloned();
 
     println!("[ocinf] mode={}, model={}", cfg.mode, cfg.model);
     let backend = match ensure_backend(&mut cfg, false) {
@@ -332,6 +341,28 @@ fn cmd_reset(args: &[String]) -> i32 {
             println!("USAGE RESET OK - new IP {ipstr}, free model {} answers.", cfg.model);
         } else {
             println!("USAGE RESET OK - IP unchanged but free model {} answers (quota window refreshed).", cfg.model);
+        }
+        if let Some(src) = rekey_target {
+            match oc::rekey_session(&src) {
+                Ok(r) => {
+                    println!(
+                        "SESSION REKEYED {} -> {}{} ({} messages kept).",
+                        r.old,
+                        r.new,
+                        if r.fork_cleared {
+                            " (fork link cleared)"
+                        } else {
+                            ""
+                        },
+                        r.messages
+                    );
+                    println!("Reopen the session list and pick the same title under its new id.");
+                }
+                Err(e) => {
+                    eprintln!("[ocinf] session rekey failed: {e}");
+                    return 1;
+                }
+            }
         }
         0
     } else {
@@ -439,6 +470,22 @@ fn cmd_exec(args: &[String]) -> i32 {
                     eprintln!("[ocinf] auto-continue gave up after {attempt} attempts");
                     return code;
                 }
+                // fresh quota key for the session that just hit the limit
+                if let Some(id) = oc::latest_session_id() {
+                    match oc::rekey_session(&id) {
+                        Ok(r) => eprintln!(
+                            "[ocinf] session rekeyed {} -> {}{}",
+                            r.old,
+                            r.new,
+                            if r.fork_cleared {
+                                " (fork link cleared)"
+                            } else {
+                                ""
+                            }
+                        ),
+                        Err(e) => eprintln!("[ocinf] session rekey skipped: {e}"),
+                    }
+                }
                 eprintln!("[ocinf] usage limit hit - rotating IP (attempt {attempt}/8)...");
                 match oc::rotate_ip(&mut cfg) {
                     Ok(msg) => eprintln!("[ocinf] {msg}"),
@@ -458,6 +505,51 @@ fn cmd_exec(args: &[String]) -> i32 {
                 eprintln!("[ocinf] probe failed: {t}");
                 return code;
             }
+        }
+    }
+}
+
+fn cmd_rekey(args: &[String]) -> i32 {
+    if let Some(i) = args.iter().position(|a| a == "--rollback") {
+        let Some(id) = args.get(i + 1) else {
+            eprintln!("usage: ocinf rekey --rollback <new-session-id>");
+            return 2;
+        };
+        return match oc::rollback_rekey(id) {
+            Ok(msg) => {
+                println!("{msg}");
+                0
+            }
+            Err(e) => {
+                eprintln!("rekey rollback failed: {e}");
+                1
+            }
+        };
+    }
+    let Some(src) = args.iter().find(|a| !a.starts_with('-')) else {
+        eprintln!("usage: ocinf rekey <session-id> [--rollback <new-session-id>]");
+        return 2;
+    };
+    match oc::rekey_session(src) {
+        Ok(r) => {
+            println!("{}", r.new);
+            eprintln!(
+                "[ocinf] rekeyed {} -> {}{} ({} messages kept)",
+                r.old,
+                r.new,
+                if r.fork_cleared {
+                    " (fork link cleared)"
+                } else {
+                    ""
+                },
+                r.messages
+            );
+            eprintln!("[ocinf] reopen the session list and pick it under the new id; undo with `ocinf rekey --rollback {}`", r.new);
+            0
+        }
+        Err(e) => {
+            eprintln!("rekey failed: {e}");
+            1
         }
     }
 }
@@ -611,8 +703,8 @@ fn menu() -> i32 {
         oc::ensure_bridge();
     }
     println!("ocinf - opencode usage reset (native Linux port of randomguy's opencode-infinite)");
-    println!("commands: status | reset [--auth] | probe | run [args] | mode <WARP|TOR|PROXY|NONE> [--country CC]");
-    println!("          start | stop | proxy auto | auth backup|restore | help | quit");
+    println!("commands: status | reset [--auth] [--session ID] | rekey <session> | probe | run [args]");
+    println!("          mode <WARP|TOR|PROXY|NONE> [--country CC] | start | stop | proxy auto | auth backup|restore | help | quit");
     loop {
         print!("\nocinf({})> ", cfg.mode);
         std::io::stdout().flush().ok();
@@ -641,6 +733,10 @@ fn menu() -> i32 {
             "p" | "probe" => {
                 let args: Vec<String> = parts.clone();
                 cmd_probe(&args)
+            }
+            "rekey" => {
+                let args: Vec<String> = parts.clone();
+                cmd_rekey(&args)
             }
             "run" => {
                 let mut a: Vec<String> = Vec::new();

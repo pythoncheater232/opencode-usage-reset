@@ -609,6 +609,19 @@ fn dispatch(path: &str, body: &str) -> Result<(), (u16, String)> {
             let auth = config::jbool(body, "auth").unwrap_or(false);
             spawn_action("reset", move || action_reset(retries, auth))
         }
+        "/api/rekey" => {
+            let session = config::jstr(body, "session")
+                .unwrap_or_default()
+                .trim()
+                .to_string();
+            if session.is_empty() {
+                return Err((400, "session is required".into()));
+            }
+            if session.len() > 128 || session.chars().any(|c| c.is_whitespace() || c.is_control()) {
+                return Err((400, "invalid session id".into()));
+            }
+            spawn_action("rekey", move || action_rekey(session))
+        }
         "/api/probe" => spawn_action("probe", action_probe),
         "/api/rotate" => spawn_action("rotate", action_rotate),
         "/api/start" => spawn_action("start", action_start),
@@ -1153,6 +1166,31 @@ fn action_reset(retries: usize, auth: bool) {
         shell::sleep_ms(1200);
     }
     emit(&format!("USAGE RESET FAILED after {retries} attempts"));
+}
+
+fn action_rekey(session: String) {
+    emit(&format!("rekeying {session} (new quota key, history kept)"));
+    match oc::rekey_session(&session) {
+        Ok(r) => {
+            emit(&format!(
+                "rekeyed {} -> {}{} ({} messages kept)",
+                r.old,
+                r.new,
+                if r.fork_cleared {
+                    " (fork link cleared)"
+                } else {
+                    ""
+                },
+                r.messages
+            ));
+            push_feed(format!("rekeyed {} -> {}", r.old, r.new));
+            emit("reopen the session list and pick the same title under the new id");
+        }
+        Err(e) => {
+            emit(&format!("rekey failed: {e}"));
+            push_feed(format!("rekey failed: {}", trunc(&e, 200)));
+        }
+    }
 }
 
 fn action_probe() {

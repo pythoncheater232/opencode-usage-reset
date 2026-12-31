@@ -110,6 +110,16 @@ Flags:
 - `ocinf reset --country DE` — force a German exit IP
 - `ocinf reset --retries 10` — try more exits before giving up (default 5)
 - `ocinf reset --auth` — also back up and hide `auth.json` first (see Notes)
+- `ocinf reset --session ses_...` — after a working exit is found, give that
+  session a new quota key (see the next section)
+
+Why an old session can stay blocked: the gateway counts free usage against
+two things at once, the exit IP and a session key it takes from the session id
+in the request headers (a forked session sends its parent's id). An old,
+heavily used session keeps its own key even after the IP rotates, so it keeps
+answering 429. `ocinf rekey <session>` rewrites that session's id in the
+opencode database (same history, same title, new key) and clears the fork
+link, so the next run is treated as fresh.
 
 If the last line says `USAGE RESET FAILED`, no working exit was found; run
 it again or try `--retries 10`.
@@ -125,10 +135,23 @@ ocinf run --auto -- -m opencode/deepseek-v4.1-flash-free "hello"
 
 - `ocinf run` starts opencode with `HTTPS_PROXY` pointed at the tool's local
   bridge (which goes out through Tor/WARP/your proxy)
-- `--auto` watches opencode's output for "free usage limit" errors, rotates
-  the IP, and retries — up to 8 times
+- `--auto` watches opencode's output for "free usage limit" errors, rekeys
+  the session (new quota key), rotates the IP, and retries — up to 8 times
 - everything after `--` is passed straight to opencode; with nothing after
   `--` it sends a simple "pong" prompt
+
+To continue an existing session in the TUI, or from the terminal:
+
+```sh
+ocinf rekey ses_...                    # new quota key, full history kept
+ocinf run --auto -- --session ses_... "continue"
+ocinf reset --session ses_...          # fresh exit + rekey in one go
+```
+
+The rekey prints the new id; reopen the session list and pick the same title
+under the new id. Undo a rekey with `ocinf rekey --rollback <new-id>`. The GUI
+auto-switch card has a "Rekey session (new quota key)" button with the same
+effect.
 
 For the interactive opencode TUI instead:
 
@@ -137,7 +160,9 @@ ocinf exec
 ```
 
 `ocinf exec` launches `opencode --standalone` with the proxy environment
-set, so your whole session goes through the rotated path.
+set, so your whole session goes through the rotated path. With `--auto`, a
+limit rekeys the latest session, rotates the IP and reopens the TUI
+continuing that session.
 
 ## 4. All commands, in plain words
 
@@ -145,7 +170,8 @@ set, so your whole session goes through the rotated path.
 | --- | --- |
 | `ocinf` | interactive menu (type `reset`, `probe`, `run`, `status`, `help`, `quit`) |
 | `ocinf gui` | dashboard window with the Reset button |
-| `ocinf reset` | rotate IP, test the free model, repeat until it answers |
+| `ocinf reset [--session ID]` | rotate IP, test the free model, repeat until it answers; optionally rekey a session |
+| `ocinf rekey <session>` | new session id in the opencode DB (fresh quota key, same history); `--rollback <new-id>` undoes it |
 | `ocinf probe` | just test the free model through the current path ("pong" = OK) |
 | `ocinf status` | show mode, Tor state, current IP, auth state |
 | `ocinf mode tor\|warp\|proxy\|none [--country CC] [--auto] [--model M]` | choose the egress method |
@@ -217,7 +243,14 @@ No dependencies — plain standard-library Rust.
    HTTP proxies, not SOCKS.
 3. `src/oc.rs` runs `opencode run --standalone --archived -m <free model>`
    with `HTTP(S)_PROXY` pointing at the bridge and `NO_PROXY` for localhost.
-   It scans output for limit phrases; on a hit it rotates and retries.
+   It scans output for limit phrases; on a hit it rekeys the session and
+   rotates the IP, then retries. Rekeying (`oc.rs` `rekey_session`) mints a
+   real-shape `ses_` id, rewrites every exact match of the old id across all
+   tables/columns of `~/.local/share/opencode/opencode.db` in one transaction
+   (session row, messages, event_sequence, instruction_state, legacy tables),
+   clears the fork link (`fork_session_id`/`fork_boundary`) so the gateway
+   header carries the new id, verifies the row/message counts, and appends a
+   record to `~/.local/state/opencode-infinite/rekeys.jsonl` for `--rollback`.
 4. `src/warp.rs` drives `warp-cli` (proxy mode, registration swap).
 5. `src/proxy.rs` fetches and tests free proxies.
 6. `src/authswap.rs` backs up and removes `auth.json` (keeps 5 backups).

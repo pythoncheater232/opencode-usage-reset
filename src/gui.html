@@ -399,7 +399,7 @@ li.bad .badge{color:var(--oxblood)}
 
       <section class="card controls auto-card" aria-label="Auto-switch">
         <div class="sec-head"><h2>Auto-switch</h2><span id="autoBadge" class="count">idle</span></div>
-        <p class="hint">Each round copies the picked session 1:1 into a fresh session (new ids, same context) and sends the prompt there on a fresh exit. An ok round chains from its clone so work accumulates; a limit rotates the exit and retries with a fresh clone.</p>
+        <p class="hint">Each round copies the picked session 1:1 into a fresh session (new ids, same context) and sends the prompt there on a fresh exit. An ok round chains from its clone so work accumulates; a limit rotates the exit and retries with a fresh clone. The free limit is keyed on both the exit IP and the session id, so an old session that stays blocked needs a new key.</p>
         <div class="field">
           <label for="autoSession">Session</label>
           <input id="autoSearch" class="in" type="search" placeholder="Search title or id…" autocomplete="off" spellcheck="false" aria-label="Search sessions">
@@ -408,6 +408,10 @@ li.bad .badge{color:var(--oxblood)}
             <button id="autoRefresh" class="linkbtn" type="button">Refresh</button>
           </div>
         </div>
+        <div class="row">
+          <button id="autoRekey" class="linkbtn" type="button">Rekey session (new quota key)</button>
+        </div>
+        <p class="hint">Rekey rewrites the picked session's id in the opencode database and clears any fork link, so the gateway sees a fresh quota key; the whole history stays. Restart opencode and pick the same title under the new id.</p>
         <div class="field">
           <label for="autoPrompt">Prompt to send each round</label>
           <input id="autoPrompt" class="in" value="Continue." autocomplete="off" spellcheck="false">
@@ -458,7 +462,7 @@ li.bad .badge{color:var(--oxblood)}
     verdictText: $('#verdictText'), pill: $('#backendPill'), pillText: $('#pillText'),
     stamps: $('#stampList'), stampEmpty: $('#stampEmpty'), stampCount: $('#stampCount'),
     stamp: $('#stamp'), stampLoc: $('#stampLoc'), stampIp: $('#stampIp'),
-    autoSession: $('#autoSession'), autoSearch: $('#autoSearch'), autoRefresh: $('#autoRefresh'), autoPrompt: $('#autoPrompt'),
+    autoSession: $('#autoSession'), autoSearch: $('#autoSearch'), autoRefresh: $('#autoRefresh'), autoRekey: $('#autoRekey'), autoPrompt: $('#autoPrompt'),
     autoInterval: $('#autoInterval'), autoStart: $('#autoStart'), autoStop: $('#autoStop'),
     autoStatus: $('#autoStatus'), autoBadge: $('#autoBadge'),
     autoFeed: $('#autoFeed'), autoFeedEmpty: $('#autoFeedEmpty'), autoClones: $('#autoClones'),
@@ -574,6 +578,7 @@ li.bad .badge{color:var(--oxblood)}
     els.autoPrompt.disabled = auto;
     els.autoInterval.disabled = auto;
     els.autoRefresh.disabled = auto || sessionsLoading;
+    els.autoRekey.disabled = locked || auto || !els.autoSession.value;
     els.autoBadge.textContent = auto ? 'running' : 'idle';
     els.autoStatus.classList.toggle('on', auto);
     if (auto){
@@ -728,6 +733,12 @@ li.bad .badge{color:var(--oxblood)}
   els.authRs.addEventListener('click', () => post('/api/auth/restore'));
 
   els.autoRefresh.addEventListener('click', loadSessions);
+  els.autoRekey.addEventListener('click', async () => {
+    const session = els.autoSession.value;
+    if (!session){ toast('pick a session first'); return; }
+    await post('/api/rekey', {session});
+    setTimeout(loadSessions, 1500);
+  });
   els.autoSearch.addEventListener('input', renderSessions);
   els.autoStart.addEventListener('click', () => {
     const session = els.autoSession.value;
