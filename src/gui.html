@@ -211,6 +211,9 @@ select.in option{background:#160d03;color:var(--amber)}
 .switch input:checked + .track{background:rgba(255,180,84,.30);border-color:var(--amber)}
 .switch input:checked + .track::after{transform:translateX(14px);background:var(--hi)}
 .switch input:focus-visible + .track{outline:2px solid var(--hi);outline-offset:2px}
+.autofix{margin-top:15px;align-items:flex-start;gap:12px;color:var(--dim);font-size:12.5px;line-height:1.55;padding-bottom:0}
+.autofix b{color:var(--hi);font-weight:600}
+.autofix .track{margin-top:2px}
 .mini-actions{display:flex;flex-wrap:wrap;gap:5px 18px;padding-top:12px;margin-top:14px;border-top:1px dashed rgba(255,180,84,.18)}
 
 /* stamps */
@@ -327,30 +330,14 @@ li.bad .badge{color:var(--err)}
           <button id="fixBtn" class="btn primary" type="button"><span class="lbl">Fix this session</span><span class="glint" aria-hidden="true"></span></button>
           <button id="autoRekey" class="linkbtn" type="button">rekey only (keep exit)</button>
         </div>
+        <label class="switch autofix" for="autoTog">
+          <input type="checkbox" id="autoTog">
+          <span class="track"></span>
+          <span><b>auto-fix &amp; continue</b> — fix now, keep sending “Continue.” to this session, and re-fix (new exit + new key) whenever the free limit comes back</span>
+        </label>
+        <p class="auto-status" id="autoStatus" role="status" aria-live="polite">Off. Tick to let it auto-fix and continue this session; untick to stop.</p>
         <p class="hint">Pick an existing session and press <strong>fix this session</strong>. It fixes both things the free limit checks: switches to a working exit IP and gives the session a new key. History and title stay; only the session id changes. Afterwards reopen opencode and pick the same title.</p>
         <div id="fixResult" class="fix-result" role="status" aria-live="polite" hidden></div>
-      </section>
-
-      <section class="panel" data-title="auto-switch" aria-label="Auto-switch">
-        <p class="hint" style="margin-top:14px">Hands-off mode for the session picked above. Each round copies it 1:1 into a fresh session (new id, same context) and sends the prompt there on a fresh exit; an ok round chains from its clone so work keeps growing, and a limit rotates the exit and retries. Leave it running and it keeps the session moving.</p>
-        <div class="fcol">
-          <label for="autoPrompt">prompt to send each round</label>
-          <input id="autoPrompt" class="in" value="Continue." autocomplete="off" spellcheck="false">
-        </div>
-        <div class="row-auto">
-          <div class="fcol">
-            <label for="autoInterval">seconds between rounds</label>
-            <input id="autoInterval" class="in" type="number" min="1" max="3600" value="30">
-          </div>
-          <div class="btns">
-            <button id="autoStart" class="btn" type="button">Start auto-switch</button>
-            <button id="autoStop" class="btn" type="button" disabled>Stop</button>
-          </div>
-        </div>
-        <p class="auto-status" id="autoStatus" role="status" aria-live="polite">Not running. Pick a session above and start.</p>
-        <div class="feed-head"><span>watch · <span id="autoBadge" class="count">idle</span></span><span id="autoClones" class="count">0 clones</span></div>
-        <ul id="autoFeed" class="auto-feed" role="log" aria-live="polite"></ul>
-        <p class="empty" id="autoFeedEmpty">Feed fills as rounds run: clones, exits, limits, ok rounds.</p>
       </section>
     </div>
 
@@ -444,10 +431,8 @@ li.bad .badge{color:var(--err)}
     verdictText: $('#verdictText'), pill: $('#backendPill'), pillText: $('#pillText'),
     stamps: $('#stampList'), stampEmpty: $('#stampEmpty'), stampCount: $('#stampCount'),
     stamp: $('#stamp'), stampLoc: $('#stampLoc'), stampIp: $('#stampIp'),
-    autoSession: $('#autoSession'), autoSearch: $('#autoSearch'), autoRefresh: $('#autoRefresh'), autoRekey: $('#autoRekey'), autoPrompt: $('#autoPrompt'),
-    autoInterval: $('#autoInterval'), autoStart: $('#autoStart'), autoStop: $('#autoStop'),
-    autoStatus: $('#autoStatus'), autoBadge: $('#autoBadge'),
-    autoFeed: $('#autoFeed'), autoFeedEmpty: $('#autoFeedEmpty'), autoClones: $('#autoClones'),
+    autoSession: $('#autoSession'), autoSearch: $('#autoSearch'), autoRefresh: $('#autoRefresh'), autoRekey: $('#autoRekey'),
+    autoTog: $('#autoTog'), autoStatus: $('#autoStatus'),
     log: $('#log'), wireState: $('#wireState'), toast: $('#toast')
   };
 
@@ -577,32 +562,21 @@ li.bad .badge{color:var(--err)}
     else if (st.verdict === 'limit') els.verdictText.textContent = (st.stamps[0].note || 'Exit flagged') + ' · ' + st.stamps[0].time;
     else els.verdictText.textContent = 'Ready. Pick a session below and press Fix this session, or just rotate the exit IP here.';
 
-    // auto-switch card
-    els.autoStart.disabled = locked || !els.autoSession.value;
-    els.autoStop.disabled = !auto;
+    // auto-fix & continue checkbox
+    els.autoTog.checked = auto;
+    els.autoTog.disabled = busy && !auto;
     els.autoSession.disabled = auto;
     els.autoSearch.disabled = auto;
-    els.autoPrompt.disabled = auto;
-    els.autoInterval.disabled = auto;
     els.autoRefresh.disabled = auto || sessionsLoading;
-    els.autoRekey.disabled = locked || auto || !els.autoSession.value;
-    els.autoBadge.textContent = auto ? 'running' : 'idle';
+    els.autoRekey.disabled = locked || !els.autoSession.value;
     els.autoStatus.classList.toggle('on', auto);
     if (auto){
-      els.autoStatus.textContent = 'chaining from ' + (st.auto_chain || st.auto_session || '—') +
-        ' · round ' + st.auto_rounds + ' · ' + (st.auto_clones || 0) +
-        (st.auto_clones === 1 ? ' clone' : ' clones') + ' · ' + st.auto_rotations +
-        ' rotation' + (st.auto_rotations === 1 ? '' : 's');
+      els.autoStatus.textContent = 'Auto-fix on · continuing ' + (st.auto_chain || st.auto_session || '—') +
+        ' · round ' + (st.auto_rounds || 0) + ' · ' + (st.auto_rotations || 0) +
+        ' re-fix' + (st.auto_rotations === 1 ? '' : 'es');
     } else {
-      els.autoStatus.textContent = 'Not running. Pick a session and start.';
+      els.autoStatus.textContent = 'Off. Tick to let it auto-fix and continue this session; untick to stop.';
     }
-    const feed = st.auto_feed || [];
-    els.autoFeed.innerHTML = feed.map(l => {
-      const cls2 = /ok on|· ok/.test(l) ? 'ok' : (/limit|error|failed/.test(l) ? 'bad' : '');
-      return '<li class="' + cls2 + '">' + esc(l) + '</li>';
-    }).join('');
-    els.autoFeedEmpty.hidden = feed.length > 0;
-    els.autoClones.textContent = (st.auto_clones || 0) + (st.auto_clones === 1 ? ' clone' : ' clones');
 
     renderStamps(st);
   }
@@ -684,7 +658,6 @@ li.bad .badge{color:var(--err)}
     }
     if (prev && Array.from(els.autoSession.options).some(o => o.value === prev)) els.autoSession.value = prev;
     if (S){
-      els.autoStart.disabled = !!(S.busy || S.auto_running) || !els.autoSession.value;
       els.fixBtn.disabled = !!(S.busy || S.auto_running) || !els.autoSession.value;
       els.autoRekey.disabled = !!(S.busy || S.auto_running) || !els.autoSession.value;
     }
@@ -713,6 +686,7 @@ li.bad .badge{color:var(--err)}
       if (!r.ok){
         const j = await r.json().catch(() => ({}));
         toast(j.error || ('request failed (' + r.status + ')'));
+        fetch('/api/state').then(x => x.json()).then(render).catch(() => {});
       }
     } catch (e){ toast('ocinf gui server went away'); }
   }
@@ -756,17 +730,15 @@ li.bad .badge{color:var(--err)}
     setTimeout(loadSessions, 1500);
   });
   els.autoSearch.addEventListener('input', renderSessions);
-  els.autoStart.addEventListener('click', () => {
-    const session = els.autoSession.value;
-    if (!session){ toast('pick a session first'); return; }
-    let interval = parseInt(els.autoInterval.value, 10);
-    if (!Number.isFinite(interval)) interval = 30;
-    interval = Math.max(1, Math.min(3600, interval));
-    els.autoInterval.value = interval;
-    const prompt = els.autoPrompt.value.trim() || 'Continue.';
-    post('/api/auto', {session, prompt, interval});
+  els.autoTog.addEventListener('change', () => {
+    if (els.autoTog.checked){
+      const session = els.autoSession.value;
+      if (!session){ toast('pick a session first'); els.autoTog.checked = false; return; }
+      post('/api/auto', {session});
+    } else {
+      post('/api/auto/stop');
+    }
   });
-  els.autoStop.addEventListener('click', () => post('/api/auto/stop'));
 
   $$('#modeSeg button').forEach(b => b.addEventListener('click', () => {
     if (!S || S.busy) return;

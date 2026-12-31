@@ -355,23 +355,6 @@ fn out_tail(t: &str) -> String {
     lines[n.saturating_sub(2)..].join(" ")
 }
 
-/// Best-effort `opencode session delete <id>`: cleans up a clone rejected by
-/// the free-limit gate (it holds no work, only the failed prompt).
-pub fn delete_session(id: &str) -> Result<(), String> {
-    let out = run_with(
-        "opencode",
-        &["session", "delete", id],
-        Duration::from_secs(30),
-        &[],
-        Some(&config::home()),
-    );
-    if out.ok {
-        Ok(())
-    } else {
-        Err(out_tail(&out.text()))
-    }
-}
-
 // --- session rekey -----------------------------------------------------------
 //
 // opencode sends free-model traffic with the session id in the

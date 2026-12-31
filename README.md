@@ -76,8 +76,10 @@ needed after that). It shows:
   **Fix this session** — one click rotates the exit and rekeys the session.
   **Rekey only** keeps the current exit. **Fresh exit IP**, **Probe** and
   **Rotate once** sit in the header row.
-- an **Auto-switch** card: hand it a prompt and interval, and it keeps
-  cloning and continuing the session round by round on fresh exits
+- an **auto-fix & continue** checkbox: tick it and the dashboard fixes the
+  picked session once (fresh exit + new key), then keeps sending "Continue."
+  to that same session; whenever the free limit comes back it rekeys the
+  session, rotates the exit and carries on — untick to stop
 - a live log band ("wire") at the bottom, plus a status bar
 - a **Mode** ladder (Tor / Warp / Proxy / Direct) with a plain-language
   explainer for each, a **Settings** panel (country pin, model, tries,
@@ -88,6 +90,14 @@ Press **Fix this session** (or **Fresh exit IP** to only rotate). The tool
 rotates the exit, sends "pong" to the free model, repeats (up to 5 exits by
 default) until one answers, then rekeys the session. Reopen opencode and
 pick the same title under the new id.
+
+**Auto-fix & continue** does the same fix and then keeps the session moving
+by itself: it runs "Continue." on it repeatedly, and when the free limit
+returns it rekeys the session (new id, history kept), rotates to a working
+exit and continues the same conversation under the new key. The session id
+changes each time it re-fixes, so reopen opencode under the latest id
+(hover the status line or check the session list) if you want to watch it
+from the TUI. Untick the box to stop; the current session id stays valid.
 
 Closing the window stops the dashboard. `ocinf gui --port 19111` picks the
 port, `--no-open` just prints the URL for your own browser.
@@ -176,7 +186,7 @@ continuing that session.
 | Command | What it does |
 | --- | --- |
 | `ocinf` | interactive menu (type `reset`, `probe`, `run`, `status`, `help`, `quit`) |
-| `ocinf gui` | amber terminal-style dashboard: exit IP hero, Fix this session card (pick session, one click = fresh exit + new key), auto-switch, mode ladder, stamps, live log |
+| `ocinf gui` | amber terminal-style dashboard: exit IP hero, Fix this session card (pick session, one click = fresh exit + new key), auto-fix & continue checkbox, mode ladder, stamps, live log |
 | `ocinf reset [--session ID]` | rotate IP, test the free model, repeat until it answers; optionally rekey a session |
 | `ocinf rekey <session>` | new session id in the opencode DB (fresh quota key, same history); `--rollback <new-id>` undoes it |
 | `ocinf probe` | just test the free model through the current path ("pong" = OK) |

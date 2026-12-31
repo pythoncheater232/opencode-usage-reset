@@ -570,7 +570,7 @@ fn spawn_action(
     {
         let mut h = hub().lock().unwrap();
         if h.auto_running {
-            return Err((409, "auto-switch is running; stop it first".into()));
+            return Err((409, "auto-fix is running; turn it off first".into()));
         }
         if let Some(b) = &h.busy {
             return Err((409, format!("busy: {b} is still running")));
@@ -677,7 +677,7 @@ fn dispatch(path: &str, body: &str) -> Result<(), (u16, String)> {
         "/api/auto" => start_auto(body),
         "/api/auto/stop" => {
             AUTO_STOP.store(true, Ordering::Relaxed);
-            emit("auto-switch: stop requested");
+            emit("auto-fix: stop requested");
             Ok(())
         }
         _ => Err((404, "unknown endpoint".into())),
@@ -721,7 +721,10 @@ fn sessions_json() -> Result<String, String> {
     Ok(body[start..=end].to_string())
 }
 
-/// POST /api/auto: remember the target, flip the running flag, spawn the loop.
+/// POST /api/auto: start "auto-fix & continue" for a session. The loop below
+/// fixes it once (fresh exit + new key), then keeps sending "Continue." to the
+/// same session; whenever the free limit comes back it rekeys + rotates the
+/// exit and carries on, until the checkbox is turned off.
 fn start_auto(body: &str) -> Result<(), (u16, String)> {
     let session = config::jstr(body, "session")
         .unwrap_or_default()
@@ -733,15 +736,10 @@ fn start_auto(body: &str) -> Result<(), (u16, String)> {
     if session.len() > 128 || session.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return Err((400, "invalid session id".into()));
     }
-    let prompt = config::jstr(body, "prompt")
-        .map(|p| p.trim().to_string())
-        .filter(|p| !p.is_empty())
-        .unwrap_or_else(|| "Continue.".to_string());
-    let interval = config::jint(body, "interval").unwrap_or(30).clamp(1, 3600) as u64;
     {
         let mut h = hub().lock().unwrap();
         if h.auto_running {
-            return Err((409, "auto-switch is already running".into()));
+            return Err((409, "auto-fix is already running".into()));
         }
         if let Some(b) = &h.busy {
             return Err((409, format!("busy: {b} is still running")));
@@ -757,10 +755,9 @@ fn start_auto(body: &str) -> Result<(), (u16, String)> {
         h.version += 1;
     }
     emit(&format!(
-        "auto-switch started: session {session}, every {interval}s, prompt \"{}\"",
-        trunc(&prompt, 80)
+        "auto-fix started for {session}: fix now, then keep continuing; limits get auto-fixed"
     ));
-    std::thread::spawn(move || action_auto(session, prompt, interval));
+    std::thread::spawn(move || action_auto(session));
     Ok(())
 }
 
@@ -887,18 +884,115 @@ fn auto_exit_info(cfg: &Config) -> (String, String) {
     (ipstr, loc)
 }
 
-fn action_auto(session: String, prompt: String, interval_secs: u64) {
-    // The chain source: the session the user picked. After every successful
-    // round it becomes that round's clone, so the next round keeps growing
-    // the context instead of re-running the original.
-    let mut chain = session.clone();
-    loop {
-        if AUTO_STOP.load(Ordering::Relaxed) {
-            break;
+/// Rekey the session that just hit the limit and remember the new id so the
+/// next round continues it under the fresh key. Returns the new id on success.
+fn auto_rekey(chain: &str, reason: &str) -> Option<String> {
+    match oc::rekey_session(chain) {
+        Ok(r) => {
+            let new_id = r.new.clone();
+            set_fix(FixInfo {
+                ok: true,
+                title: r.title.clone(),
+                old: r.old.clone(),
+                new: r.new.clone(),
+                fork_cleared: r.fork_cleared,
+                messages: r.messages,
+                note: reason.to_string(),
+            });
+            auto_set(|h| {
+                h.auto_chain = new_id.clone();
+            });
+            emit(&format!(
+                "auto: session rekeyed {} -> {}{} ({} messages kept)",
+                r.old,
+                r.new,
+                if r.fork_cleared {
+                    " · fork link cleared"
+                } else {
+                    ""
+                },
+                r.messages
+            ));
+            Some(new_id)
         }
-        let cfg = config::load();
+        Err(e) => {
+            emit(&format!("auto: rekey failed: {e}"));
+            push_feed(format!("rekey failed: {}", trunc(&e, 180)));
+            None
+        }
+    }
+}
 
-        // the tunnel path has to exist before opencode gets spawned
+/// Rotate the exit and probe until the free model answers (auto-fix path).
+/// Counts one auto-fix rotation on success.
+fn auto_rotate_until_pong() -> bool {
+    match unlock_exit(5) {
+        Some(_) => {
+            auto_set(|h| {
+                h.auto_rotations += 1;
+            });
+            true
+        }
+        None => false,
+    }
+}
+
+fn action_auto(session: String) {
+    let mut chain = session.clone();
+
+    // Phase 1: fix the chosen session once — fresh exit that answers pong,
+    // then a new quota key. If either step fails, retry after a short backoff.
+    let mut fixed = false;
+    while !AUTO_STOP.load(Ordering::Relaxed) {
+        let cfg = config::load();
+        if let Err(e) = ensure_backend() {
+            emit(&format!("auto: backend failed: {e}"));
+            if sleep_stoppable(10_000) {
+                break;
+            }
+            continue;
+        }
+        if !auto_rotate_until_pong() {
+            emit("auto: no working exit yet · retrying in 10s");
+            push_feed("auto-fix: no working exit yet".into());
+            if sleep_stoppable(10_000) {
+                break;
+            }
+            continue;
+        }
+        match auto_rekey(&chain, "auto-fix") {
+            Some(new_id) => {
+                chain = new_id;
+                fixed = true;
+                break;
+            }
+            None => {
+                if sleep_stoppable(10_000) {
+                    break;
+                }
+            }
+        }
+        let _ = cfg;
+    }
+    if !fixed {
+        auto_set(|h| {
+            h.auto_running = false;
+            h.auto_session.clear();
+            h.auto_chain.clear();
+        });
+        emit("auto-fix stopped before the session was fixed");
+        return;
+    }
+    emit(&format!(
+        "auto: {chain} fixed · continuing it; free limits get auto-fixed"
+    ));
+    push_feed(format!("auto-fix ok · continuing {chain}"));
+
+    // Phase 2: keep continuing the same session. Each OK round adds to it and
+    // comes back after a short pause; a free limit rekeys + rotates the exit
+    // (auto-fix) and retries the prompt on the new key.
+    while !AUTO_STOP.load(Ordering::Relaxed) {
+        let cfg = config::load();
         if cfg.mode == "TOR" {
             if !tor::running() {
                 emit("auto: tor not running, starting it");
@@ -909,112 +1003,54 @@ fn action_auto(session: String, prompt: String, interval_secs: u64) {
             }
             oc::ensure_bridge();
         }
-
         let round = {
             let h = hub().lock().unwrap();
             h.auto_rounds + 1
         };
-        emit(&format!(
-            "auto: round {round} · cloning {chain} into a fresh session"
-        ));
-
-        // 1) copy the chain source 1:1 into a brand-new session. The prompt
-        //    never touches the source; the clone carries its whole context.
-        let clone = match oc::clone_session(&chain) {
-            Ok(id) => {
-                auto_set(|h| {
-                    h.auto_clones += 1;
-                });
-                id
+        emit(&format!("auto: round {round} · continuing {chain}"));
+        let args: Vec<String> = vec![
+            "run".into(),
+            "--standalone".into(),
+            "--session".into(),
+            chain.clone(),
+            "-m".into(),
+            cfg.model.clone(),
+            "Continue.".into(),
+        ];
+        let env = oc::env_for(&cfg);
+        let (ok, text) =
+            run_stream("opencode", &args, &env, Duration::from_secs(300), Some(&config::home()));
+        if AUTO_STOP.load(Ordering::Relaxed) {
+            break;
+        }
+        if oc::is_limit(&text) {
+            let (ip, loc) = auto_exit_info(&cfg);
+            let ip_disp = if ip.is_empty() { "?" } else { &ip };
+            emit(&format!(
+                "auto: free limit on round {round} (exit {} {}) · auto-fixing",
+                ip_disp,
+                disp_loc(&loc)
+            ));
+            push_stamp("auto", false, &loc, &ip, "limit · auto-fixing");
+            let new_chain = auto_rekey(&chain, "auto-fix");
+            if let Some(id) = new_chain {
+                chain = id;
             }
-            Err(e) => {
-                emit(&format!("auto: clone failed: {e}"));
-                push_feed(format!("round {round} · clone failed: {}", trunc(&e, 220)));
+            if !auto_rotate_until_pong() {
+                emit("auto: rotation failed · retrying in 10s");
+                push_feed(format!("round {round} · limit · rotate failed"));
                 if sleep_stoppable(10_000) {
                     break;
                 }
                 continue;
             }
-        };
-        emit(&format!(
-            "auto: {chain} cloned into {clone} · sending prompt there"
-        ));
-        push_feed(format!("round {round} · cloned {chain} -> {clone}"));
-
-        if AUTO_STOP.load(Ordering::Relaxed) {
-            break;
-        }
-
-        // 2) run the prompt on the clone, $HOME-scoped, through the tunnel.
-        let args: Vec<String> = vec![
-            "run".into(),
-            "--standalone".into(),
-            "--session".into(),
-            clone.clone(),
-            "-m".into(),
-            cfg.model.clone(),
-            prompt.clone(),
-        ];
-        let env = oc::env_for(&cfg);
-        // run in $HOME so --session resolves in the same project the session
-        // list came from
-        let (ok, text) =
-            run_stream("opencode", &args, &env, Duration::from_secs(300), Some(&config::home()));
-
-        if AUTO_STOP.load(Ordering::Relaxed) {
-            break;
-        }
-
-        if oc::is_limit(&text) {
-            let (ip, loc) = auto_exit_info(&cfg);
-            let ip_disp = if ip.is_empty() { "?" } else { &ip };
-            emit(&format!(
-                "auto: free limit on round {round} (exit {} {}) · rotating",
-                ip_disp,
-                disp_loc(&loc)
-            ));
-            let note;
-            match oc::rotate_ip(&cfg) {
-                Ok(m) => {
-                    emit(&m);
-                    let cfg2 = config::load();
-                    let (ip2, loc2) = auto_exit_info(&cfg2);
-                    let rotations = auto_set(|h| {
-                        h.auto_rotations += 1;
-                        h.auto_rotations
-                    });
-                    push_stamp(
-                        "auto",
-                        false,
-                        &loc,
-                        &ip,
-                        &format!("limit · rotated #{rotations}"),
-                    );
-                    let ip2_disp = if ip2.is_empty() { "?" } else { &ip2 };
-                    emit(&format!(
-                        "auto: new exit {} ({}) · fresh clone in 3s",
-                        ip2_disp,
-                        disp_loc(&loc2)
-                    ));
-                    note = format!("limit on {clone} · exit {ip_disp} -> {ip2_disp}");
-                }
-                Err(e) => {
-                    emit(&format!("auto: rotation failed: {e}"));
-                    push_stamp("auto", false, &loc, &ip, "limit · rotate failed");
-                    note = format!("limit on {clone} · rotate failed");
-                }
-            }
-            push_feed(format!("round {round} · {note}"));
-            // the clone got no quota on this exit and holds nothing but the
-            // rejected prompt; drop it so the session list does not grow with
-            // every rejected round. The chain source is untouched.
-            let _ = oc::delete_session(&clone);
-            if sleep_stoppable(3000) {
+            emit(&format!("auto: fixed · retrying the prompt on {chain}"));
+            push_feed(format!("round {round} · limit · auto-fixed, continuing {chain}"));
+            if sleep_stoppable(1500) {
                 break;
             }
             continue;
         }
-
         if ok {
             let (ip, loc) = auto_exit_info(&cfg);
             let rounds = auto_set(|h| {
@@ -1023,40 +1059,25 @@ fn action_auto(session: String, prompt: String, interval_secs: u64) {
             });
             push_stamp("auto", true, &loc, &ip, &format!("round {rounds}"));
             emit(&format!(
-                "auto: round {rounds} ok on {clone} · next round in {interval_secs}s"
+                "auto: round {rounds} ok on {chain} · continuing again shortly"
             ));
-            // the clone now carries the whole context plus this round's work;
-            // chain from it so the next round keeps growing
-            chain = clone.clone();
-            auto_set(|h| {
-                h.auto_chain = chain.clone();
-            });
-            push_feed(format!(
-                "round {rounds} · ok on {clone} · chained for next"
-            ));
-            if sleep_stoppable(interval_secs.saturating_mul(1000)) {
+            push_feed(format!("round {rounds} · ok on {chain}"));
+            if sleep_stoppable(2000) {
                 break;
             }
             continue;
         }
-
         let last = text
             .lines()
             .rev()
             .take(3)
             .collect::<Vec<_>>()
             .join(" | ");
-        emit(&format!(
-            "auto: round {round} failed: {}",
-            trunc(&last, 240)
-        ));
+        emit(&format!("auto: round {round} failed: {}", trunc(&last, 240)));
         push_feed(format!(
-            "round {round} · error on {clone}: {}",
+            "round {round} · error: {}",
             trunc(&last, 160)
         ));
-        // leave the clone in place: an error is not a clean reject and may
-        // hold partial work; the next round clones from the chain source and
-        // runs on a fresh id anyway.
         if sleep_stoppable(10_000) {
             break;
         }
@@ -1066,7 +1087,7 @@ fn action_auto(session: String, prompt: String, interval_secs: u64) {
         h.auto_session.clear();
         h.auto_chain.clear();
     });
-    emit("auto-switch stopped");
+    emit("auto-fix stopped");
 }
 
 // --- actions ----------------------------------------------------------------
