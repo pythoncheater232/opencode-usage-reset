@@ -1,4 +1,4 @@
-# ocinf (ocinf) — how to run it
+# ocinf — how to run it
 
 A small Linux tool that resets your opencode free-tier usage.
 
