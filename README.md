@@ -25,20 +25,17 @@ Wine, no browser extension, no accounts.
 
 ## 1. Get it running (30 seconds)
 
-Unzip the folder, open a terminal in it, then either:
+Clone the repo, open a terminal in it, and build:
 
 ```sh
-./install.sh
+cargo build --release
+install -Dm755 target/release/ocinf ~/.local/bin/ocinf
 ```
 
-which copies the binary to `~/.local/bin/ocinf` (make sure `~/.local/bin` is
-in your PATH), or just run it straight from the folder:
-
-```sh
-./ocinf
-```
-
-Either way, `ocinf` is the one command you use. Check it can see your setup:
+That copies the binary to `~/.local/bin/ocinf` (make sure `~/.local/bin` is
+in your PATH). You can also run it straight from the build folder as
+`./target/release/ocinf`. Either way, `ocinf` is the one command you use.
+Check it can see your setup:
 
 ```sh
 ocinf status
@@ -68,19 +65,27 @@ opencode will appear to come from.
 ocinf gui
 ```
 
-A dark dashboard window opens (no browser tabs, no terminal needed after
-that). It shows:
+An amber terminal-style dashboard window opens (no browser tabs, no terminal
+needed after that). It shows:
 
-- a dial with your current exit IP and country
-- a big amber **Reset usage** button — click it and watch the log
-- mode switch (Tor / Warp / Proxy / Direct), country pin, model field,
-  retry count, auth-swap toggle
-- "Stamps": the history of your reset attempts (green = this exit worked)
+- the current exit IP in huge glowing type, with its country and the live
+  path it travels through (Warp, Tor, proxy or direct)
+- a **Fix this session** card: search and pick an existing session, press
+  **Fix this session** — one click rotates the exit and rekeys the session.
+  **Rekey only** keeps the current exit. **Fresh exit IP**, **Probe** and
+  **Rotate once** sit in the header row.
+- an **Auto-switch** card: hand it a prompt and interval, and it keeps
+  cloning and continuing the session round by round on fresh exits
+- a live log band ("wire") at the bottom, plus a status bar
+- a **Mode** ladder (Tor / Warp / Proxy / Direct) with a plain-language
+  explainer for each, a **Settings** panel (country pin, model, tries,
+  auth-swap toggle, backend/proxy/auth buttons), and **Stamps**: the history
+  of exit attempts with IP, country and verdict
 
-Click **Reset usage**. The tool rotates the Tor circuit, gets a new IP,
-sends "pong" to the free model, and repeats (up to 5 exits by default) until
-one answers. A green stamp with `pong` means it worked — reopen opencode and
-keep going.
+Press **Fix this session** (or **Fresh exit IP** to only rotate). The tool
+rotates the exit, sends "pong" to the free model, repeats (up to 5 exits by
+default) until one answers, then rekeys the session. Reopen opencode and
+pick the same title under the new id.
 
 Closing the window stops the dashboard. `ocinf gui --port 19111` picks the
 port, `--no-open` just prints the URL for your own browser.
@@ -150,7 +155,7 @@ ocinf reset --session ses_...          # fresh exit + rekey in one go
 
 The rekey prints the new id; reopen the session list and pick the same title
 under the new id. Undo a rekey with `ocinf rekey --rollback <new-id>`. The GUI
-auto-switch card has a "Rekey session (new quota key)" button with the same
+has a "rekey only (keep exit)" link under **Fix this session** with the same
 effect.
 
 For the interactive opencode TUI instead:
@@ -169,7 +174,7 @@ continuing that session.
 | Command | What it does |
 | --- | --- |
 | `ocinf` | interactive menu (type `reset`, `probe`, `run`, `status`, `help`, `quit`) |
-| `ocinf gui` | dashboard window: Fix my session card (pick session, one click = fresh exit + new key), Fresh exit IP button, mode explainer |
+| `ocinf gui` | amber terminal-style dashboard: exit IP hero, Fix this session card (pick session, one click = fresh exit + new key), auto-switch, mode ladder, stamps, live log |
 | `ocinf reset [--session ID]` | rotate IP, test the free model, repeat until it answers; optionally rekey a session |
 | `ocinf rekey <session>` | new session id in the opencode DB (fresh quota key, same history); `--rollback <new-id>` undoes it |
 | `ocinf probe` | just test the free model through the current path ("pong" = OK) |
@@ -223,11 +228,11 @@ Switching is `ocinf mode tor` / `ocinf mode warp` / `ocinf mode proxy` /
 
 ## 8. Build it yourself
 
-The folder includes the full Rust source and a prebuilt `ocinf` binary.
+The folder includes the full Rust source.
 
 ```sh
 cargo build --release
-cp target/release/ocinf ~/.local/bin/
+install -Dm755 target/release/ocinf ~/.local/bin/ocinf
 ```
 
 No dependencies — plain standard-library Rust.

@@ -42,7 +42,7 @@ USAGE
   ocinf clone <session>     copy a session's context into a fresh session (export, re-id, import)
   ocinf proxy auto|set URL|list    manage PROXY-mode proxies
   ocinf auth status|backup|restore             auth.json swap
-  ocinf gui [--port N] [--no-open]   pretty dashboard: dial, reset button, live log
+  ocinf gui [--port N] [--no-open]   amber terminal dashboard: exit IP, fix session, live log
   ocinf warp hint           how to install warp-cli on Arch
 ";
 
