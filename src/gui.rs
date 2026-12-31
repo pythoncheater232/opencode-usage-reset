@@ -33,6 +33,18 @@ struct Stamp {
     note: String,
 }
 
+/// Result of the last "Fix this session" run, shown in the UI until the next.
+#[derive(Clone)]
+struct FixInfo {
+    ok: bool,
+    title: String,
+    old: String,
+    new: String,
+    fork_cleared: bool,
+    messages: u64,
+    note: String,
+}
+
 struct Hub {
     next_line: u64,
     lines: VecDeque<LogLine>,
@@ -56,6 +68,8 @@ struct Hub {
     auto_clones: u32,
     /// Recent auto-switch round outcomes for the watch feed in the UI.
     auto_feed: VecDeque<String>,
+    /// Last "Fix this session" result.
+    last_fix: Option<FixInfo>,
 }
 
 /// Set by POST /api/auto/stop; the auto-switch loop polls it between steps.
@@ -82,6 +96,7 @@ fn hub() -> &'static Mutex<Hub> {
             auto_rotations: 0,
             auto_clones: 0,
             auto_feed: VecDeque::new(),
+            last_fix: None,
         })
     })
 }
@@ -282,6 +297,7 @@ fn state_json() -> String {
         auto_rotations,
         auto_clones,
         auto_feed,
+        last_fix,
     ) = {
         let h = hub().lock().unwrap();
         (
@@ -299,6 +315,7 @@ fn state_json() -> String {
             h.auto_rotations,
             h.auto_clones,
             h.auto_feed.clone(),
+            h.last_fix.clone(),
         )
     };
     let tor_run = tor::running();
@@ -334,12 +351,25 @@ fn state_json() -> String {
         .collect();
     let backups_json: Vec<String> = backups.iter().map(|b| jstr(b)).collect();
     let feed_json: Vec<String> = auto_feed.iter().map(|f| jstr(f)).collect();
+    let fix_json = match &last_fix {
+        Some(f) => format!(
+            "{{\"ok\":{},\"title\":{},\"old\":{},\"new\":{},\"fork_cleared\":{},\"messages\":{},\"note\":{}}}",
+            f.ok,
+            jstr(&f.title),
+            jstr(&f.old),
+            jstr(&f.new),
+            f.fork_cleared,
+            f.messages,
+            jstr(&f.note)
+        ),
+        None => "null".into(),
+    };
     format!(
         "{{\"v\":{},\"mode\":{},\"country\":{},\"model\":{},\"proxy\":{},\"busy\":{},\"progress\":{},\
          \"verdict\":{},\"ip\":{},\"loc\":{},\"city\":{},\"tor_running\":{},\"bridge_up\":{},\
          \"warp_cli\":{},\"auth_present\":{},\"backups\":[{}],\"stamps\":[{}],\
          \"auto_running\":{},\"auto_session\":{},\"auto_chain\":{},\"auto_rounds\":{},\
-         \"auto_rotations\":{},\"auto_clones\":{},\"auto_feed\":[{}]}}",
+         \"auto_rotations\":{},\"auto_clones\":{},\"auto_feed\":[{}],\"last_fix\":{}}}",
         version,
         jstr(&cfg.mode),
         jstr(&cfg.country),
@@ -369,7 +399,8 @@ fn state_json() -> String {
         auto_rounds,
         auto_rotations,
         auto_clones,
-        feed_json.join(",")
+        feed_json.join(","),
+        fix_json
     )
 }
 // --- HTTP -------------------------------------------------------------------
@@ -608,6 +639,20 @@ fn dispatch(path: &str, body: &str) -> Result<(), (u16, String)> {
             let retries = config::jint(body, "retries").unwrap_or(5).clamp(1, 20) as usize;
             let auth = config::jbool(body, "auth").unwrap_or(false);
             spawn_action("reset", move || action_reset(retries, auth))
+        }
+        "/api/fix" => {
+            let session = config::jstr(body, "session")
+                .unwrap_or_default()
+                .trim()
+                .to_string();
+            if session.is_empty() {
+                return Err((400, "pick a session first".into()));
+            }
+            if session.len() > 128 || session.chars().any(|c| c.is_whitespace() || c.is_control()) {
+                return Err((400, "invalid session id".into()));
+            }
+            let retries = config::jint(body, "retries").unwrap_or(5).clamp(1, 20) as usize;
+            spawn_action("fix", move || action_fix(session, retries))
         }
         "/api/rekey" => {
             let session = config::jstr(body, "session")
@@ -1115,20 +1160,8 @@ fn fmt_exit(ip: &Option<(String, String)>) -> String {
     }
 }
 
-fn action_reset(retries: usize, auth: bool) {
-    let cfg = config::load();
-    emit(&format!("mode={} model={}", cfg.mode, cfg.model));
-    if auth {
-        match authswap::backup() {
-            Ok(m) => emit(&m),
-            Err(e) => emit(&format!("auth swap skipped: {e}")),
-        }
-    }
-    if let Err(e) = ensure_backend() {
-        emit(&format!("backend failed: {e}"));
-        push_stamp("reset", false, "", "", "backend down");
-        return;
-    }
+/// Rotate the exit until the free model answers; returns (ip, loc) on success.
+fn unlock_exit(retries: usize) -> Option<(String, String)> {
     let cfg = config::load();
     let before = oc::current_ip(&cfg);
     emit(&format!("IP before: {}", fmt_exit(&before)));
@@ -1152,7 +1185,7 @@ fn action_reset(retries: usize, auth: bool) {
                 emit("probe: pong - free quota answers on this IP");
                 push_stamp("reset", true, &loc, &ipstr, &format!("pong · try {attempt}"));
                 emit(&format!("USAGE RESET OK - new IP {ipstr}"));
-                return;
+                return Some((ipstr, loc));
             }
             oc::Probe::Limit => {
                 emit("probe: LIMIT - this exit is flagged");
@@ -1166,6 +1199,102 @@ fn action_reset(retries: usize, auth: bool) {
         shell::sleep_ms(1200);
     }
     emit(&format!("USAGE RESET FAILED after {retries} attempts"));
+    None
+}
+
+fn action_reset(retries: usize, auth: bool) {
+    let cfg = config::load();
+    emit(&format!("mode={} model={}", cfg.mode, cfg.model));
+    if auth {
+        match authswap::backup() {
+            Ok(m) => emit(&m),
+            Err(e) => emit(&format!("auth swap skipped: {e}")),
+        }
+    }
+    if let Err(e) = ensure_backend() {
+        emit(&format!("backend failed: {e}"));
+        push_stamp("reset", false, "", "", "backend down");
+        return;
+    }
+    let _ = unlock_exit(retries);
+}
+
+fn set_fix(info: FixInfo) {
+    auto_set(|h| h.last_fix = Some(info));
+}
+
+/// One-click fix for an existing session: fresh exit (until the free model
+/// answers), then a new quota key for the session, history kept.
+fn action_fix(session: String, retries: usize) {
+    emit(&format!(
+        "fix session {session}: fresh exit + new quota key (history kept)"
+    ));
+    if let Err(e) = ensure_backend() {
+        emit(&format!("backend failed: {e}"));
+        set_fix(FixInfo {
+            ok: false,
+            title: String::new(),
+            old: session,
+            new: String::new(),
+            fork_cleared: false,
+            messages: 0,
+            note: format!("backend failed: {e}"),
+        });
+        return;
+    }
+    if unlock_exit(retries).is_none() {
+        emit("fix stopped: no working exit yet; the session was left unchanged");
+        push_feed("fix failed: no working exit".into());
+        set_fix(FixInfo {
+            ok: false,
+            title: String::new(),
+            old: session,
+            new: String::new(),
+            fork_cleared: false,
+            messages: 0,
+            note: "No working exit found. Try again or raise the exit count.".into(),
+        });
+        return;
+    }
+    match oc::rekey_session(&session) {
+        Ok(r) => {
+            emit(&format!(
+                "session rekeyed {} -> {}{} ({} messages kept)",
+                r.old,
+                r.new,
+                if r.fork_cleared {
+                    " (fork link cleared)"
+                } else {
+                    ""
+                },
+                r.messages
+            ));
+            push_feed(format!("fixed {} -> {}", r.old, r.new));
+            emit("reopen the session list and pick the same title under the new id");
+            set_fix(FixInfo {
+                ok: true,
+                title: r.title,
+                old: r.old,
+                new: r.new,
+                fork_cleared: r.fork_cleared,
+                messages: r.messages,
+                note: String::new(),
+            });
+        }
+        Err(e) => {
+            emit(&format!("rekey failed: {e}"));
+            push_feed(format!("rekey failed: {}", trunc(&e, 180)));
+            set_fix(FixInfo {
+                ok: false,
+                title: String::new(),
+                old: session,
+                new: String::new(),
+                fork_cleared: false,
+                messages: 0,
+                note: e,
+            });
+        }
+    }
 }
 
 fn action_rekey(session: String) {

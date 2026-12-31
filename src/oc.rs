@@ -384,6 +384,7 @@ pub fn delete_session(id: &str) -> Result<(), String> {
 pub struct Rekey {
     pub old: String,
     pub new: String,
+    pub title: String,
     pub fork_cleared: bool,
     pub messages: u64,
 }
@@ -571,6 +572,17 @@ pub fn rekey_session(old: &str) -> Result<Rekey, String> {
     let sid_hex = fp.next().unwrap_or("").to_string();
     let bnd_hex = fp.next().unwrap_or("").to_string();
     let fork_cleared = !sid_hex.is_empty();
+    let title = sqlite_rows(
+        &db,
+        &format!(
+            "SELECT coalesce(title,'') FROM session_v2 WHERE id = {};",
+            sql_lit(old)
+        ),
+    )
+    .unwrap_or_default()
+    .into_iter()
+    .next()
+    .unwrap_or_default();
 
     let msgs_before = count_in(&db, "session_message", "session_id", old);
 
@@ -644,6 +656,7 @@ pub fn rekey_session(old: &str) -> Result<Rekey, String> {
     Ok(Rekey {
         old: old.to_string(),
         new: new_id,
+        title,
         fork_cleared,
         messages: msgs_after.max(0) as u64,
     })

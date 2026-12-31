@@ -169,7 +169,7 @@ continuing that session.
 | Command | What it does |
 | --- | --- |
 | `ocinf` | interactive menu (type `reset`, `probe`, `run`, `status`, `help`, `quit`) |
-| `ocinf gui` | dashboard window with the Reset button |
+| `ocinf gui` | dashboard window: Fix my session card (pick session, one click = fresh exit + new key), Fresh exit IP button, mode explainer |
 | `ocinf reset [--session ID]` | rotate IP, test the free model, repeat until it answers; optionally rekey a session |
 | `ocinf rekey <session>` | new session id in the opencode DB (fresh quota key, same history); `--rollback <new-id>` undoes it |
 | `ocinf probe` | just test the free model through the current path ("pong" = OK) |

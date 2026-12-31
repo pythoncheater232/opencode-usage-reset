@@ -188,6 +188,17 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .linkbtn:disabled{opacity:.38;cursor:default}
 .linkbtn:focus-visible{outline:2px solid var(--lume);outline-offset:3px;border-radius:4px}
 
+/* fix session */
+.fix-card{border-color:rgba(201,162,75,.38);box-shadow:0 34px 80px -40px rgba(0,0,0,.9), inset 0 1px 0 rgba(236,210,143,.16)}
+.fix-card .row{align-items:center}
+.fix-card .btn.primary{flex:1;justify-content:center}
+.fix-result{margin-top:4px;padding:11px 13px;border-radius:14px;border:1px solid rgba(159,232,201,.35);background:rgba(14,92,63,.16);font-size:12px;line-height:1.55;color:#d9efe2;word-break:break-word}
+.fix-result.bad{border-color:rgba(208,90,78,.45);background:rgba(208,90,78,.10);color:#f0b9ae}
+.fix-result b{display:block;font-size:12.5px;margin-bottom:3px;color:var(--lume)}
+.fix-result.bad b{color:var(--oxblood)}
+.fix-result code{font-family:var(--mono);font-size:11px;color:var(--gold-hi);word-break:break-all}
+#modeExplain{margin:0 2px;color:var(--paper);opacity:.86}
+
 /* auto-switch */
 select.in{appearance:none;-webkit-appearance:none;padding-right:32px;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 17px) 50%,calc(100% - 12px) 50%;background-size:5px 5px,5px 5px;background-repeat:no-repeat;cursor:pointer;text-overflow:ellipsis}
 select.in option{background:#07130d;color:var(--paper)}
@@ -340,14 +351,32 @@ li.bad .badge{color:var(--oxblood)}
         <div class="stamp" id="stamp" aria-hidden="true"><b id="stampLoc">EXIT</b><small id="stampIp"></small></div>
       </div>
       <div class="actions">
-        <button id="resetBtn" class="btn primary" type="button"><span class="lbl">Reset usage</span><span class="glint" aria-hidden="true"></span></button>
+        <button id="resetBtn" class="btn primary" type="button"><span class="lbl">Fresh exit IP</span><span class="glint" aria-hidden="true"></span></button>
         <button id="probeBtn" class="btn" type="button">Probe</button>
         <button id="rotateBtn" class="btn" type="button">Rotate once</button>
       </div>
-      <div class="verdict" id="verdict"><i aria-hidden="true"></i><span id="verdictText">Ready. Reset rotates the exit and checks the free model.</span></div>
+      <div class="verdict" id="verdict"><i aria-hidden="true"></i><span id="verdictText">Ready. Pick a session on the right and press Fix this session, or just rotate the exit IP here.</span></div>
     </section>
 
     <aside class="side">
+      <section class="card controls fix-card" aria-label="Fix a session">
+        <div class="sec-head"><h2>Fix my session</h2><span id="fixBadge" class="count">1 click</span></div>
+        <p class="hint">Pick an existing session and press <strong>Fix this session</strong>. It fixes both things the free limit checks: switches to a working exit IP and gives the session a new key. History and title stay; only the session id changes. Afterwards reopen opencode and pick the same title.</p>
+        <div class="field">
+          <label for="autoSession">Session</label>
+          <input id="autoSearch" class="in" type="search" placeholder="Search title or id…" autocomplete="off" spellcheck="false" aria-label="Search sessions">
+          <div class="row">
+            <select id="autoSession" class="in" aria-label="Session to fix"></select>
+            <button id="autoRefresh" class="linkbtn" type="button">Refresh</button>
+          </div>
+        </div>
+        <div class="row">
+          <button id="fixBtn" class="btn primary" type="button"><span class="lbl">Fix this session</span><span class="glint" aria-hidden="true"></span></button>
+          <button id="autoRekey" class="linkbtn" type="button">Rekey only (keep exit)</button>
+        </div>
+        <div id="fixResult" class="fix-result" role="status" aria-live="polite" hidden></div>
+      </section>
+
       <section class="card controls" aria-label="Settings">
         <div class="seg" id="modeSeg" role="group" aria-label="Tunnel mode">
           <span class="thumb" aria-hidden="true"></span>
@@ -356,6 +385,7 @@ li.bad .badge{color:var(--oxblood)}
           <button type="button" data-mode="PROXY">Proxy</button>
           <button type="button" data-mode="NONE">Direct</button>
         </div>
+        <p class="hint" id="modeExplain"></p>
         <p class="hint" id="modeHint">tor on 19050, bridge on 18118.</p>
 
         <div class="field">
@@ -399,19 +429,7 @@ li.bad .badge{color:var(--oxblood)}
 
       <section class="card controls auto-card" aria-label="Auto-switch">
         <div class="sec-head"><h2>Auto-switch</h2><span id="autoBadge" class="count">idle</span></div>
-        <p class="hint">Each round copies the picked session 1:1 into a fresh session (new ids, same context) and sends the prompt there on a fresh exit. An ok round chains from its clone so work accumulates; a limit rotates the exit and retries with a fresh clone. The free limit is keyed on both the exit IP and the session id, so an old session that stays blocked needs a new key.</p>
-        <div class="field">
-          <label for="autoSession">Session</label>
-          <input id="autoSearch" class="in" type="search" placeholder="Search title or id…" autocomplete="off" spellcheck="false" aria-label="Search sessions">
-          <div class="row">
-            <select id="autoSession" class="in" aria-label="Session to continue"></select>
-            <button id="autoRefresh" class="linkbtn" type="button">Refresh</button>
-          </div>
-        </div>
-        <div class="row">
-          <button id="autoRekey" class="linkbtn" type="button">Rekey session (new quota key)</button>
-        </div>
-        <p class="hint">Rekey rewrites the picked session's id in the opencode database and clears any fork link, so the gateway sees a fresh quota key; the whole history stays. Restart opencode and pick the same title under the new id.</p>
+        <p class="hint">Hands-off mode for the session picked above. Each round copies it 1:1 into a fresh session (new id, same context) and sends the prompt there on a fresh exit; an ok round chains from its clone so work keeps growing, and a limit rotates the exit and retries. Leave it running and it keeps the session moving.</p>
         <div class="field">
           <label for="autoPrompt">Prompt to send each round</label>
           <input id="autoPrompt" class="in" value="Continue." autocomplete="off" spellcheck="false">
@@ -424,7 +442,7 @@ li.bad .badge{color:var(--oxblood)}
           <button id="autoStart" class="btn" type="button">Start auto-switch</button>
           <button id="autoStop" class="btn" type="button" disabled>Stop</button>
         </div>
-        <p class="auto-status" id="autoStatus" role="status" aria-live="polite">Not running. Pick a session and start.</p>
+        <p class="auto-status" id="autoStatus" role="status" aria-live="polite">Not running. Pick a session above and start.</p>
         <div class="feed-head"><span>watch</span><span id="autoClones" class="count">0 clones</span></div>
         <ul id="autoFeed" class="auto-feed" role="log" aria-live="polite"></ul>
         <p class="empty" id="autoFeedEmpty">Feed fills as rounds run: clones, exits, limits, ok rounds.</p>
@@ -454,7 +472,8 @@ li.bad .badge{color:var(--oxblood)}
   const els = {
     body: document.body,
     ip: $('#ipText'), loc: $('#locCode'), name: $('#locName'),
-    modeTag: $('#modeTag'), modeHint: $('#modeHint'),
+    modeTag: $('#modeTag'), modeHint: $('#modeHint'), modeExplain: $('#modeExplain'),
+    fixBtn: $('#fixBtn'), fixLbl: $('#fixBtn .lbl'), fixResult: $('#fixResult'),
     country: $('#country'), model: $('#model'), retries: $('#retries'), authTog: $('#authToggle'),
     seg: $('#modeSeg'), thumb: $('#modeSeg .thumb'),
     reset: $('#resetBtn'), resetLbl: $('#resetBtn .lbl'), probe: $('#probeBtn'), rotate: $('#rotateBtn'),
@@ -489,17 +508,25 @@ li.bad .badge{color:var(--oxblood)}
 
   const MODES = ['TOR','WARP','PROXY','NONE'];
   const MODE_LABEL = {TOR:'tor', WARP:'warp', PROXY:'proxy', NONE:'direct'};
+  const MODE_EXPLAIN = {
+    WARP:'Warp — Cloudflare\'s free VPN. Fast, one click gives a fresh exit IP, and fresh exits usually have plenty of free-model budget. Recommended.',
+    TOR:'Tor — free volunteer network. Slow, and its exits are often already flagged, so it needs several rotations. Use only if Warp is unavailable.',
+    PROXY:'Proxy — a random free public proxy from the list. Unreliable and often flagged. Last resort.',
+    NONE:'Direct — your normal home connection. Nothing to rotate, so it cannot get around the limit. For testing only.'
+  };
   const BUSY_TEXT = {
     reset:'Rotating the exit and probing the free model…',
+    fix:'Fixing the session: fresh exit + new key…',
     probe:'Probing the free model…',
     rotate:'Rotating the exit…',
     start:'Starting the backend…',
     stop:'Stopping tor…',
     proxy:'Searching free proxies…',
-    auth:'Touching auth.json…'
+    auth:'Touching auth.json…',
+    rekey:'Rekeying the session…'
   };
 
-  let S = null, prevIp = '', lastTop = null, stampTimer = null;
+  let S = null, prevIp = '', lastTop = null, stampTimer = null, lastFixKey = '';
 
   function busyText(st){
     let t = BUSY_TEXT[st.busy] || 'Working…';
@@ -508,6 +535,26 @@ li.bad .badge{color:var(--oxblood)}
   }
 
   function setIfIdle(el, val){ if (document.activeElement !== el && el.value !== val) el.value = val; }
+
+  function renderFix(st){
+    const f = st.last_fix;
+    if (!f){ els.fixResult.hidden = true; return; }
+    els.fixResult.hidden = false;
+    els.fixResult.classList.toggle('bad', !f.ok);
+    const key = f.ok + '|' + f.old + '|' + f.new + '|' + f.note;
+    if (key === lastFixKey) return;
+    lastFixKey = key;
+    if (f.ok){
+      const t = f.title ? esc(f.title) : 'Your session';
+      els.fixResult.innerHTML = '<b>Done — ' + t + ' is unlocked</b>' +
+        'New session id: <code>' + esc(f.new) + '</code><br>' +
+        'History kept (' + f.messages + ' messages)' + (f.fork_cleared ? ', fork link cleared' : '') + '. ' +
+        'Reopen opencode\'s session list and pick the same title.';
+    } else {
+      els.fixResult.innerHTML = '<b>Not fixed</b>' + esc(f.note || 'something went wrong');
+    }
+    loadSessions();
+  }
 
   function render(st){
     S = st;
@@ -542,7 +589,8 @@ li.bad .badge{color:var(--oxblood)}
     $$('#modeSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === st.mode)));
 
     // mode hint
-    if (st.mode === 'TOR') els.modeHint.textContent = 'tor on 19050, bridge on 18118' + (st.tor_running ? '.' : ' — not running yet, reset starts it.');
+    els.modeExplain.textContent = MODE_EXPLAIN[st.mode] || '';
+    if (st.mode === 'TOR') els.modeHint.textContent = 'tor on 19050, bridge on 18118' + (st.tor_running ? '.' : ' — not running yet, a reset starts it.');
     else if (st.mode === 'WARP') els.modeHint.textContent = st.warp_cli ? 'warp-cli proxy on 127.0.0.1:40000.' : 'warp-cli is missing. Install once: yay -S cloudflare-warp';
     else if (st.mode === 'PROXY') els.modeHint.textContent = st.proxy ? 'tunnelling via ' + st.proxy : 'no proxy picked yet. Find one below.';
     else els.modeHint.textContent = 'direct connection. Probe only, nothing to rotate.';
@@ -561,14 +609,20 @@ li.bad .badge{color:var(--oxblood)}
     els.proxy.disabled = locked;
     els.authBk.disabled = locked || !st.auth_present;
     els.authRs.disabled = locked || !(st.backups && st.backups.length);
-    els.resetLbl.textContent = st.busy === 'reset' ? (st.progress ? 'Rotating · ' + st.progress : 'Rotating…') : 'Reset usage';
+    els.resetLbl.textContent = st.busy === 'reset' ? (st.progress ? 'Rotating · ' + st.progress : 'Rotating…') : 'Fresh exit IP';
     els.reset.setAttribute('aria-busy', String(st.busy === 'reset'));
+
+    // fix-session card
+    els.fixBtn.disabled = locked || !els.autoSession.value;
+    els.fixLbl.textContent = st.busy === 'fix' ? (st.progress ? 'Fixing · ' + st.progress : 'Fixing…') : 'Fix this session';
+    els.fixBtn.setAttribute('aria-busy', String(st.busy === 'fix'));
+    renderFix(st);
 
     // verdict line
     if (busy) els.verdictText.textContent = busyText(st);
     else if (st.verdict === 'ok') els.verdictText.textContent = 'Free quota answers · last check ' + st.stamps[0].time;
     else if (st.verdict === 'limit') els.verdictText.textContent = (st.stamps[0].note || 'Exit flagged') + ' · ' + st.stamps[0].time;
-    else els.verdictText.textContent = 'Ready. Reset rotates the exit and checks the free model.';
+    else els.verdictText.textContent = 'Ready. Pick a session on the right and press Fix this session, or just rotate the exit IP here.';
 
     // auto-switch card
     els.autoStart.disabled = locked || !els.autoSession.value;
@@ -733,6 +787,11 @@ li.bad .badge{color:var(--oxblood)}
   els.authRs.addEventListener('click', () => post('/api/auth/restore'));
 
   els.autoRefresh.addEventListener('click', loadSessions);
+  els.fixBtn.addEventListener('click', () => {
+    const session = els.autoSession.value;
+    if (!session){ toast('pick a session first'); return; }
+    post('/api/fix', {session, retries: clampRetries()});
+  });
   els.autoRekey.addEventListener('click', async () => {
     const session = els.autoSession.value;
     if (!session){ toast('pick a session first'); return; }
