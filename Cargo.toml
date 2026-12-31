@@ -1,0 +1,11 @@
+[package]
+name = "ocinf"
+version = "0.1.0"
+edition = "2024"
+description = "Native Linux port of randomguy's opencode-infinite usage-reset tool: Tor/WARP/proxy IP rotation + free-model probing for opencode"
+
+[dependencies]
+
+[profile.release]
+opt-level = 2
+strip = true
